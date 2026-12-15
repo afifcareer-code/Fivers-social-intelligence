@@ -1,0 +1,6 @@
+{
+  "name": "UripTani Social Intelligence",
+  "description": "AI-powered cross-platform social media analytics and content intelligence for UripTani across TikTok, Instagram, and YouTube.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

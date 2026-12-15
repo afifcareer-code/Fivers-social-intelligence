@@ -1,0 +1,223 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Authenticated UripTani workspace owner profile and active data mode preference.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Owner display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified owner email address (PII, owner-only read)."
+        },
+        "activeDataMode": {
+          "type": "string",
+          "enum": ["demo", "live"],
+          "description": "Active dataset mode for the workspace."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "activeDataMode", "createdAt", "updatedAt"]
+    },
+    "SocialAccount": {
+      "title": "SocialAccount",
+      "description": "Connected or configured social media account metadata for TikTok, Instagram, or YouTube.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["tiktok", "instagram", "youtube"]
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["connected", "disconnected", "error", "token_expired"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["demo", "oauth"]
+        },
+        "followers": {
+          "type": "integer"
+        },
+        "lastSyncAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "nextSyncAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "platform", "handle", "displayName", "status", "mode", "followers", "createdAt", "updatedAt"]
+    },
+    "SavedStrategy": {
+      "title": "SavedStrategy",
+      "description": "Generated and saved 7-day AI Content Strategy plan grounded in UripTani evidence.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "horizon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 7 scheduled strategy recommendations."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "horizon", "summary", "items", "createdAt", "updatedAt"]
+    },
+    "AnalystThreadMessage": {
+      "title": "AnalystThreadMessage",
+      "description": "Persisted natural-language Q&A message in UripTani AI Analyst.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000
+        },
+        "evidenceCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "role", "body", "createdAt"]
+    },
+    "SyncLog": {
+      "title": "SyncLog",
+      "description": "Audit log of platform sync attempts and outcomes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["tiktok", "instagram", "youtube"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["synced", "partial", "error"]
+        },
+        "itemsSynced": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "platform", "status", "itemsSynced", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private workspace owner document containing PII (email) and active mode settings."
+    },
+    "/users/{userId}/socialAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/SocialAccount" },
+      "description": "Owner's connected social media platform status and sync timestamps."
+    },
+    "/users/{userId}/strategies/{strategyId}": {
+      "schema": { "$ref": "#/entities/SavedStrategy" },
+      "description": "Owner's saved 7-day AI content strategy plans."
+    },
+    "/users/{userId}/analystMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/AnalystThreadMessage" },
+      "description": "Owner's persisted UripTani AI Analyst conversation messages."
+    },
+    "/users/{userId}/syncLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SyncLog" },
+      "description": "Owner's platform synchronization audit log entries."
+    }
+  }
+}

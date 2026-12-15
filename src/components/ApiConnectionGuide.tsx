@@ -1,0 +1,246 @@
+import { BookOpen, Check, Copy, KeyRound, LogIn } from 'lucide-react';
+import { useState } from 'react';
+import type { LiveDiagnosticsReport, Platform } from '../types/uripTani';
+
+interface ApiConnectionGuideProps {
+  diagnostics: LiveDiagnosticsReport | null;
+  connectingGoogleYouTube: boolean;
+  youtubeConnected: boolean;
+  onConnectYouTubeWithGoogle: () => void;
+}
+
+interface PlatformGuideSpec {
+  platform: Platform;
+  title: string;
+  handle: string;
+  portalName: string;
+  envVars: string[];
+  scopes: string[];
+  steps: string[];
+  dataNotes: string;
+}
+
+const PLATFORM_GUIDES: PlatformGuideSpec[] = [
+  {
+    platform: 'youtube',
+    title: 'YouTube Data API v3',
+    handle: 'UripTani.Brebes',
+    portalName: 'Google Cloud Console',
+    envVars: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+    scopes: [
+      'https://www.googleapis.com/auth/youtube.readonly',
+      'https://www.googleapis.com/auth/yt-analytics.readonly',
+    ],
+    steps: [
+      'Option A (Fastest): Click "Sign in with Google (YouTube)" above to authorize your Google account directly via popup — no manual Client ID/Secret required.',
+      'Option B (Custom OAuth App): In Google Cloud Console, enable "YouTube Data API v3" and "YouTube Analytics API".',
+      'Create an OAuth 2.0 Client ID (Web application) and add the exact Callback URL below to Authorized redirect URIs.',
+      'Paste GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET into AI Studio Settings > Secrets, then click Connect YouTube.',
+    ],
+    dataNotes:
+      'Returns channel subscribers, video titles, views, likes, comment counts, and live comment threads. Saves metric stays N/A (not exposed by YouTube API).',
+  },
+  {
+    platform: 'tiktok',
+    title: 'TikTok Display API v2',
+    handle: '@urip.tani',
+    portalName: 'TikTok for Developers',
+    envVars: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'],
+    scopes: ['user.info.basic', 'user.info.stats', 'video.list'],
+    steps: [
+      'TikTok does not support Google Sign-In; create an app in TikTok for Developers (developers.tiktok.com).',
+      'Add the "Login Kit" and "Display API" products to your app and request scopes: user.info.basic, user.info.stats, video.list.',
+      'Register the exact Callback URL below under Login Kit > Redirect URI (both dev preview and shared URL if publishing).',
+      'Add TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET in AI Studio Settings > Secrets, then click Connect TikTok.',
+    ],
+    dataNotes:
+      'Returns profile follower count, video list, views, likes, comments count, and shares. Unique reach, saves, and comment text threads are unavailable via Display API.',
+  },
+  {
+    platform: 'instagram',
+    title: 'Instagram Graph API v20.0',
+    handle: '@urip.tani',
+    portalName: 'Meta App Dashboard',
+    envVars: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
+    scopes: [
+      'instagram_basic',
+      'instagram_manage_insights',
+      'instagram_manage_comments',
+      'pages_show_list',
+      'pages_read_engagement',
+    ],
+    steps: [
+      'Ensure @urip.tani is an Instagram Professional (Creator or Business) account linked to a Facebook Page.',
+      'In Meta for Developers (developers.facebook.com), create a Business App and add "Facebook Login for Business" + Instagram Graph API.',
+      'Add the exact Callback URL below into Valid OAuth Redirect URIs.',
+      'Add INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET in AI Studio Settings > Secrets, then click Connect Instagram.',
+    ],
+    dataNotes:
+      'Returns followers, Reels/media insights (reach, views, likes, comments, saves, shares), and media comments. Retention curve stays N/A.',
+  },
+];
+
+export function ApiConnectionGuide({
+  diagnostics,
+  connectingGoogleYouTube,
+  youtubeConnected,
+  onConnectYouTubeWithGoogle,
+}: ApiConnectionGuideProps) {
+  const [activeTab, setActiveTab] = useState<Platform>('youtube');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const selectedGuide =
+    PLATFORM_GUIDES.find((g) => g.platform === activeTab) ?? PLATFORM_GUIDES[0];
+  const diag = diagnostics?.platforms.find((p) => p.platform === activeTab);
+  const originFallback =
+    typeof window !== 'undefined' ? window.location.origin : '';
+  const callbackUrl =
+    diag?.callbackUrl ?? `${originFallback}/api/oauth/${activeTab}/callback`;
+
+  function handleCopy(key: string, value: string) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    }
+  }
+
+  return (
+    <section
+      aria-label="API connection guidance"
+      className="bg-white border border-[#0F2419]/12 rounded-xl p-5 space-y-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1 max-w-2xl">
+          <div className="flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-[#2D6A4F]" />
+            <h2 className="text-base font-bold font-display text-[#0F2419]">
+              Panduan Koneksi API &amp; Google Sign-In
+            </h2>
+          </div>
+          <p className="text-xs text-[#4A5D52] leading-relaxed">
+            Untuk menghubungkan data asli ke mode <span className="font-semibold text-[#0F2419]">Data Live</span>: YouTube bisa langsung via <span className="font-semibold text-[#2D6A4F]">Sign in with Google</span> (tanpa setup manual Client ID), sedangkan TikTok &amp; Instagram wajib memakai kredensial developer resmi di <span className="font-mono-num">Settings &gt; Secrets</span>.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={connectingGoogleYouTube || youtubeConnected}
+          onClick={onConnectYouTubeWithGoogle}
+          className="px-4 py-2 bg-[#0F2419] text-white text-xs font-semibold rounded-lg hover:bg-[#2D6A4F] disabled:opacity-50 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+        >
+          <LogIn className="w-3.5 h-3.5 text-[#F4A522]" />
+          <span>
+            {youtubeConnected
+              ? 'YouTube Connected via Google'
+              : connectingGoogleYouTube
+                ? 'Authorizing Google...'
+                : 'Sign in with Google (YouTube)'}
+          </span>
+        </button>
+      </div>
+
+      {/* Platform Guide Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#0F2419]/10 pb-3">
+        {PLATFORM_GUIDES.map((guide) => {
+          const isSelected = activeTab === guide.platform;
+          return (
+            <button
+              key={guide.platform}
+              type="button"
+              onClick={() => setActiveTab(guide.platform)}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                isSelected
+                  ? 'bg-[#2D6A4F] text-white'
+                  : 'bg-[#FAF7F2] text-[#0F2419] border border-[#0F2419]/12 hover:bg-[#EDE5D8]'
+              }`}
+            >
+              {guide.title} ({guide.handle})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Selected Platform Steps & Secrets */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
+        <div className="lg:col-span-7 space-y-3">
+          <div className="font-semibold text-[#0F2419]">
+            Langkah Setup — {selectedGuide.portalName}
+          </div>
+          <ol className="space-y-2 text-[#4A5D52] list-decimal list-inside leading-relaxed">
+            {selectedGuide.steps.map((step, idx) => (
+              <li key={idx} className="text-[#0F2419]/90">
+                {step}
+              </li>
+            ))}
+          </ol>
+          <p className="text-[11px] text-[#4A5D52] bg-[#FAF7F2] border border-[#0F2419]/10 rounded-lg p-3">
+            <span className="font-semibold text-[#0F2419]">Cakupan Data API:</span>{' '}
+            {selectedGuide.dataNotes}
+          </p>
+        </div>
+
+        <div className="lg:col-span-5 space-y-3 bg-[#FAF7F2] border border-[#0F2419]/10 rounded-lg p-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#0F2419] inline-flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-[#8B5E3C]" />
+                <span>Redirect / Callback URL</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopy('cb', callbackUrl)}
+                className="px-2 py-1 text-[11px] font-medium bg-white border border-[#0F2419]/15 rounded hover:bg-[#EDE5D8] inline-flex items-center gap-1"
+              >
+                {copiedKey === 'cb' ? (
+                  <>
+                    <Check className="w-3 h-3 text-[#2D6A4F]" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    <span>Copy URL</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <div className="p-2 bg-white border border-[#0F2419]/10 rounded font-mono-num text-[11px] text-[#0F2419] break-all">
+              {callbackUrl}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="font-semibold text-[#0F2419]">
+              Environment Variables (Settings &gt; Secrets)
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {selectedGuide.envVars.map((envVar) => (
+                <button
+                  key={envVar}
+                  type="button"
+                  onClick={() => handleCopy(envVar, envVar)}
+                  className="px-2.5 py-1 bg-white border border-[#0F2419]/15 rounded font-mono-num text-[11px] text-[#0F2419] hover:bg-[#EDE5D8] inline-flex items-center gap-1"
+                >
+                  <span>{envVar}</span>
+                  {copiedKey === envVar ? (
+                    <Check className="w-3 h-3 text-[#2D6A4F]" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-[#4A5D52]" />
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="font-semibold text-[#0F2419]">Required OAuth Scopes</div>
+            <div className="text-[11px] font-mono-num text-[#4A5D52] break-all">
+              {selectedGuide.scopes.join(', ')}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

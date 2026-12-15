@@ -1,0 +1,215 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'activeDataMode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'activeDataMode', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 200
+        && data.activeDataMode in ['demo', 'live']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSocialAccount(data, userId) {
+      return data.keys().hasAll(['userId', 'platform', 'handle', 'displayName', 'status', 'mode', 'followers', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'platform', 'handle', 'displayName', 'status', 'mode', 'followers', 'lastSyncAt', 'nextSyncAt', 'createdAt', 'updatedAt'])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.platform in ['tiktok', 'instagram', 'youtube']
+        && data.handle is string
+        && data.handle.size() >= 1
+        && data.handle.size() <= 80
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.status in ['connected', 'disconnected', 'error', 'token_expired']
+        && data.mode in ['demo', 'oauth']
+        && data.followers is int
+        && data.followers >= 0
+        && (!('lastSyncAt' in data) || (data.lastSyncAt is string && data.lastSyncAt.size() <= 64))
+        && (!('nextSyncAt' in data) || (data.nextSyncAt is string && data.nextSyncAt.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedStrategy(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'horizon', 'summary', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'horizon', 'summary', 'items', 'createdAt', 'updatedAt'])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.horizon is string
+        && data.horizon.size() >= 1
+        && data.horizon.size() <= 40
+        && data.summary is string
+        && data.summary.size() >= 1
+        && data.summary.size() <= 2000
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 7
+        && data.items[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalystMessage(data, userId) {
+      return data.keys().hasAll(['userId', 'role', 'body', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'role', 'body', 'evidenceCount', 'createdAt'])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.role in ['user', 'assistant']
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 6000
+        && (!('evidenceCount' in data) || (data.evidenceCount is int && data.evidenceCount >= 0))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSyncLog(data, userId) {
+      return data.keys().hasAll(['userId', 'platform', 'status', 'itemsSynced', 'message', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'platform', 'status', 'itemsSynced', 'message', 'createdAt'])
+        && data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.platform in ['tiktok', 'instagram', 'youtube']
+        && data.status in ['synced', 'partial', 'error']
+        && data.itemsSynced is int
+        && data.itemsSynced >= 0
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'activeDataMode', 'updatedAt']);
+      allow delete: if false;
+
+      match /socialAccounts/{accountId} {
+        allow get: if isValidId(userId) && isValidId(accountId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(accountId)
+          && isOwner(userId)
+          && isValidSocialAccount(incoming(), userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(accountId)
+          && isOwner(userId)
+          && isValidSocialAccount(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().platform == existing().platform
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['handle', 'displayName', 'status', 'mode', 'followers', 'lastSyncAt', 'nextSyncAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(accountId) && isOwner(userId);
+      }
+
+      match /strategies/{strategyId} {
+        allow get: if isValidId(userId) && isValidId(strategyId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(strategyId)
+          && isOwner(userId)
+          && isValidSavedStrategy(incoming(), userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(strategyId)
+          && isOwner(userId)
+          && isValidSavedStrategy(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'horizon', 'summary', 'items', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(strategyId) && isOwner(userId);
+      }
+
+      match /analystMessages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(messageId)
+          && isOwner(userId)
+          && isValidAnalystMessage(incoming(), userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+      }
+
+      match /syncLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidSyncLog(incoming(), userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+    }
+  }
+}

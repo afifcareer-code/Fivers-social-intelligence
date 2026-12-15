@@ -1,3 +1,5 @@
+'use client';
+
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   addDoc,

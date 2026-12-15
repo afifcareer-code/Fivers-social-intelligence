@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import type { ContentItem, StrategyDayRecommendation } from '../types/uripTani.ts';
+import type { ContentItem, StrategyDayRecommendation } from '../types/uripTani';
 
 async function withGeminiRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
   let lastError: unknown;

@@ -1,14 +1,19 @@
 import crypto from 'node:crypto';
-import type { Platform } from '../types/uripTani.ts';
+import type { Platform } from '../types/uripTani';
 
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_PENDING_STATES = 1000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-const MAX_SESSIONS = 2000;
 
 export interface PendingStateEntry {
   platform: Platform;
   nonceHash: string;
+  expiresAt: number;
+}
+
+export interface EncryptedOAuthStatePayload {
+  platform: Platform;
+  stateHash: string;
   expiresAt: number;
 }
 
@@ -30,28 +35,89 @@ export interface OAuthSessionStore {
 
 const globalStore = globalThis as typeof globalThis & {
   __uriptaniPendingStates?: Map<string, PendingStateEntry>;
-  __uriptaniOAuthSessions?: Map<string, OAuthSessionStore>;
+  __uriptaniEphemeralKey?: Buffer;
+  __uriptaniRateBucket?: Map<string, number[]>;
 };
 
 const pendingStates = (globalStore.__uriptaniPendingStates ??= new Map());
-const sessions = (globalStore.__uriptaniOAuthSessions ??= new Map());
+const rateBucket = (globalStore.__uriptaniRateBucket ??= new Map());
 
 export const STATE_COOKIE_NAME = 'uriptani_oauth_state_nonce';
 export const SESSION_COOKIE_NAME = 'uriptani_oauth_session';
 
-export function getAppUrl(): string {
-  const raw = process.env['APP_URL'] || 'http://localhost:3000';
-  return raw.replace(/\/+$/, '');
+function getEncryptionKey(): Buffer {
+  const tokenSecret = process.env['TOKEN_ENCRYPTION_KEY']?.trim();
+  const geminiKey = process.env['GEMINI_API_KEY']?.trim();
+  const seed =
+    tokenSecret ||
+    (geminiKey && geminiKey !== 'MY_GEMINI_API_KEY' ? geminiKey : '');
+  if (seed) {
+    return crypto.createHash('sha256').update(seed, 'utf8').digest();
+  }
+  if (!globalStore.__uriptaniEphemeralKey) {
+    globalStore.__uriptaniEphemeralKey = crypto.randomBytes(32);
+  }
+  return globalStore.__uriptaniEphemeralKey;
 }
 
-export function getExpectedOrigin(): string {
-  return new URL(getAppUrl()).origin;
+function encryptPayload(data: unknown): string {
+  const key = getEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const plaintext = Buffer.from(JSON.stringify(data), 'utf8');
+  const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
 }
 
-export function isAllowedRequestOrigin(originHeader: string | undefined): boolean {
+function decryptPayload<T>(token: string | undefined): T | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const [ivB64, tagB64, dataB64] = parts;
+    const iv = Buffer.from(ivB64, 'base64url');
+    const tag = Buffer.from(tagB64, 'base64url');
+    const encrypted = Buffer.from(dataB64, 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getEncryptionKey(), iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+    return JSON.parse(decrypted.toString('utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function getAppUrl(req?: Request): string {
+  const configured = process.env['APP_URL']?.trim();
+  if (configured && configured !== 'MY_APP_URL') {
+    return configured.replace(/\/+$/, '');
+  }
+  if (req) {
+    const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+    const host = forwardedHost || req.headers.get('host')?.trim();
+    if (host) {
+      const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+      const proto =
+        forwardedProto ||
+        (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https');
+      return `${proto}://${host}`.replace(/\/+$/, '');
+    }
+  }
+  const vercelUrl = process.env['VERCEL_URL']?.trim();
+  if (vercelUrl) {
+    return `https://${vercelUrl.replace(/^https?:\/\//, '')}`.replace(/\/+$/, '');
+  }
+  return 'http://localhost:3000';
+}
+
+export function getExpectedOrigin(req?: Request): string {
+  return new URL(getAppUrl(req)).origin;
+}
+
+export function isAllowedRequestOrigin(originHeader: string | null | undefined, req?: Request): boolean {
   if (!originHeader) return false;
-  if (originHeader === getExpectedOrigin()) return true;
-  // Also allow local dev access when running locally in headless verification
+  if (originHeader === getExpectedOrigin(req)) return true;
   if (
     process.env['NODE_ENV'] !== 'production' &&
     (originHeader === 'http://localhost:3000' || originHeader === 'http://127.0.0.1:3000')
@@ -61,15 +127,33 @@ export function isAllowedRequestOrigin(originHeader: string | undefined): boolea
   return false;
 }
 
-export function getOAuthCallbackUri(platform: Platform): string {
-  return `${getAppUrl()}/api/oauth/${platform}/callback`;
+export function getOAuthCallbackUri(platform: Platform, appUrl?: string): string {
+  const base = (appUrl || getAppUrl()).replace(/\/+$/, '');
+  return `${base}/api/oauth/${platform}/callback`;
+}
+
+export function checkRateLimit(ip: string, limit = 25, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const timestamps = (rateBucket.get(ip) ?? []).filter((t) => now - t < windowMs);
+  if (timestamps.length >= limit) {
+    rateBucket.set(ip, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  rateBucket.set(ip, timestamps);
+  return true;
+}
+
+export function getClientIp(req: Request): string {
+  const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return forwarded || req.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
 function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-export function createOAuthState(platform: Platform): { state: string; nonce: string } {
+export function createOAuthState(platform: Platform): { state: string; cookieValue: string } {
   const now = Date.now();
   for (const [key, entry] of pendingStates.entries()) {
     if (entry.expiresAt <= now) pendingStates.delete(key);
@@ -79,96 +163,124 @@ export function createOAuthState(platform: Platform): { state: string; nonce: st
     if (!oldestKey) break;
     pendingStates.delete(oldestKey);
   }
+
   const state = crypto.randomBytes(32).toString('hex');
-  const nonce = crypto.randomBytes(32).toString('hex');
+  const stateHash = sha256Hex(state);
+  const expiresAt = now + STATE_TTL_MS;
+
   pendingStates.set(state, {
     platform,
-    nonceHash: sha256Hex(nonce),
-    expiresAt: now + STATE_TTL_MS,
+    nonceHash: stateHash,
+    expiresAt,
   });
-  return { state, nonce };
+
+  const cookieValue = encryptPayload({
+    platform,
+    stateHash,
+    expiresAt,
+  } satisfies EncryptedOAuthStatePayload);
+
+  return { state, cookieValue };
 }
 
 export function consumeOAuthState(
   platform: Platform,
   incomingState: string | undefined,
-  cookieNonce: string | undefined
+  stateCookieValue: string | undefined
 ): boolean {
-  if (!incomingState || !cookieNonce) return false;
-  const entry = pendingStates.get(incomingState);
-  if (!entry) return false;
-  pendingStates.delete(incomingState); // Single-use
-  if (entry.expiresAt <= Date.now()) return false;
-  if (entry.platform !== platform) return false;
+  if (!incomingState || !stateCookieValue) return false;
 
-  const expectedBuf = Buffer.from(entry.nonceHash, 'utf8');
-  const actualBuf = Buffer.from(sha256Hex(cookieNonce), 'utf8');
-  return (
-    expectedBuf.length === actualBuf.length &&
-    crypto.timingSafeEqual(expectedBuf, actualBuf)
-  );
-}
+  const payload = decryptPayload<EncryptedOAuthStatePayload>(stateCookieValue);
+  if (!payload || payload.expiresAt <= Date.now()) return false;
+  if (payload.platform !== platform) return false;
 
-export function getOrCreateSession(existingSessionId: string | undefined): {
-  sessionId: string;
-  store: OAuthSessionStore;
-} {
-  const now = Date.now();
-  for (const [key, entry] of sessions.entries()) {
-    if (entry.expiresAt <= now) sessions.delete(key);
+  const expectedBuf = Buffer.from(payload.stateHash, 'utf8');
+  const actualBuf = Buffer.from(sha256Hex(incomingState), 'utf8');
+  if (
+    expectedBuf.length !== actualBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, actualBuf)
+  ) {
+    return false;
   }
 
-  if (existingSessionId) {
-    const existing = sessions.get(existingSessionId);
-    if (existing && existing.expiresAt > now) {
-      existing.expiresAt = now + SESSION_TTL_MS;
-      return { sessionId: existingSessionId, store: existing };
+  // Enforce single-use within active warm process if present
+  if (pendingStates.has(incomingState)) {
+    const entry = pendingStates.get(incomingState);
+    pendingStates.delete(incomingState);
+    if (!entry || entry.expiresAt <= Date.now() || entry.platform !== platform) {
+      return false;
     }
   }
 
-  while (sessions.size >= MAX_SESSIONS) {
-    const oldestKey = sessions.keys().next().value;
-    if (!oldestKey) break;
-    sessions.delete(oldestKey);
-  }
+  return true;
+}
 
-  const sessionId = crypto.randomBytes(32).toString('hex');
-  const store: OAuthSessionStore = {
-    tokens: {},
-    expiresAt: now + SESSION_TTL_MS,
+export function readSessionFromCookie(cookieValue: string | undefined): OAuthSessionStore | null {
+  const parsed = decryptPayload<OAuthSessionStore>(cookieValue);
+  if (!parsed || typeof parsed.expiresAt !== 'number') return null;
+  if (parsed.expiresAt <= Date.now()) return null;
+  return {
+    tokens: parsed.tokens ?? {},
+    expiresAt: parsed.expiresAt,
   };
-  sessions.set(sessionId, store);
-  return { sessionId, store };
 }
 
-export function readSession(sessionId: string | undefined): OAuthSessionStore | null {
-  if (!sessionId) return null;
-  const entry = sessions.get(sessionId);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    sessions.delete(sessionId);
-    return null;
-  }
-  return entry;
+export function serializeSessionCookie(store: OAuthSessionStore): string {
+  return encryptPayload(store);
 }
 
-export function savePlatformToken(
-  existingSessionId: string | undefined,
+export function upsertPlatformTokenInSession(
+  existingCookieValue: string | undefined,
   bundle: PlatformTokenBundle
-): string {
-  const { sessionId, store } = getOrCreateSession(existingSessionId);
-  store.tokens[bundle.platform] = bundle;
-  return sessionId;
+): { store: OAuthSessionStore; cookieValue: string } {
+  const existing = readSessionFromCookie(existingCookieValue);
+  const store: OAuthSessionStore = {
+    tokens: {
+      ...(existing?.tokens ?? {}),
+      [bundle.platform]: bundle,
+    },
+    expiresAt: Date.now() + SESSION_TTL_MS,
+  };
+  return {
+    store,
+    cookieValue: serializeSessionCookie(store),
+  };
 }
 
-export function removePlatformToken(
-  sessionId: string | undefined,
+export function removePlatformTokenFromSession(
+  existingCookieValue: string | undefined,
   platform: Platform
-): void {
-  const store = readSession(sessionId);
-  if (!store) return;
-  delete store.tokens[platform];
+): { store: OAuthSessionStore; cookieValue: string } {
+  const existing = readSessionFromCookie(existingCookieValue);
+  const nextTokens = { ...(existing?.tokens ?? {}) };
+  delete nextTokens[platform];
+  const store: OAuthSessionStore = {
+    tokens: nextTokens,
+    expiresAt: Date.now() + SESSION_TTL_MS,
+  };
+  return {
+    store,
+    cookieValue: serializeSessionCookie(store),
+  };
 }
+
+export const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'none' as const,
+  partitioned: true,
+  path: '/',
+  maxAge: 7 * 24 * 60 * 60,
+};
+
+export const STATE_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'none' as const,
+  partitioned: true,
+  path: '/api/oauth',
+  maxAge: 10 * 60,
+};
 
 export function renderOAuthCallbackHtml(
   success: boolean,

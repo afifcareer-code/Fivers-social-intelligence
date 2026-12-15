@@ -15,6 +15,7 @@ import {
   formatShortDate,
   platformLabel,
 } from '../utils/formatters';
+import { AnimatedMetricNumber } from './AnimatedMetricNumber';
 import {
   ContentPillarChart,
   PlatformComparisonBars,
@@ -43,6 +44,9 @@ interface OverviewViewProps {
   onSelectContent: (item: ContentItem) => void;
   onNavigate: (route: NavRoute) => void;
 }
+
+const KPI_CARD_CLASSES =
+  'group bg-white border border-[#0F2419]/10 rounded-xl p-4 space-y-1.5 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[#2D6A4F]/35 hover:bg-[#FCFBF8] hover:shadow-[0_6px_18px_-8px_rgba(15,36,25,0.14)] motion-reduce:transition-none motion-reduce:hover:translate-y-0';
 
 export function OverviewView({
   dataMode,
@@ -74,10 +78,12 @@ export function OverviewView({
       {/* KPI Strip — Section 19 */}
       <section aria-label="Key performance indicators">
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-          <div className="bg-white border border-[#0F2419]/10 rounded-xl p-4 space-y-1.5">
-            <div className="text-xs text-[#4A5D52]">Total Views</div>
+          <div className={KPI_CARD_CLASSES}>
+            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419]">
+              Total Views
+            </div>
             <div className="text-2xl font-bold font-mono-num text-[#0F2419]">
-              {formatCompactNumber(kpis.totalViews)}
+              <AnimatedMetricNumber value={kpis.totalViews} format="compact" />
             </div>
             <div className="text-[11px] text-[#4A5D52]">
               {dataMode === 'live'
@@ -86,20 +92,28 @@ export function OverviewView({
             </div>
           </div>
 
-          <div className="bg-white border border-[#0F2419]/10 rounded-xl p-4 space-y-1.5">
-            <div className="text-xs text-[#4A5D52]">Avg Engagement Rate</div>
+          <div className={KPI_CARD_CLASSES}>
+            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419]">
+              Avg Engagement Rate
+            </div>
             <div className="text-2xl font-bold font-mono-num text-[#2D6A4F]">
-              {kpis.avgEngagementRate}%
+              <AnimatedMetricNumber value={kpis.avgEngagementRate} format="percent" />
             </div>
             <div className="text-[11px] text-[#4A5D52]">
               Derived (reach/views normalized)
             </div>
           </div>
 
-          <div className="bg-white border border-[#0F2419]/10 rounded-xl p-4 space-y-1.5">
-            <div className="text-xs text-[#4A5D52]">Follower Growth</div>
+          <div className={KPI_CARD_CLASSES}>
+            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419]">
+              Follower Growth
+            </div>
             <div className="text-2xl font-bold font-mono-num text-[#0F2419]">
-              +{formatCompactNumber(kpis.totalFollowerGrowth)}
+              <AnimatedMetricNumber
+                value={kpis.totalFollowerGrowth}
+                format="compact"
+                prefix="+"
+              />
             </div>
             <div className="text-[11px] text-[#4A5D52]">
               {items.length === 0
@@ -108,10 +122,12 @@ export function OverviewView({
             </div>
           </div>
 
-          <div className="bg-white border border-[#0F2419]/10 rounded-xl p-4 space-y-1.5">
-            <div className="text-xs text-[#4A5D52]">Published Content</div>
+          <div className={KPI_CARD_CLASSES}>
+            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419]">
+              Published Content
+            </div>
             <div className="text-2xl font-bold font-mono-num text-[#0F2419]">
-              {kpis.publishedCount}
+              <AnimatedMetricNumber value={kpis.publishedCount} format="integer" />
             </div>
             <div className="text-[11px] text-[#4A5D52]">
               {items.length === 0
@@ -120,20 +136,28 @@ export function OverviewView({
             </div>
           </div>
 
-          <div className="bg-white border border-[#0F2419]/10 rounded-xl p-4 space-y-1.5">
-            <div className="text-xs text-[#4A5D52]">Best Performing Content</div>
+          <div className={KPI_CARD_CLASSES}>
+            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419] flex items-center justify-between gap-2">
+              <span>Best Performing Content</span>
+              {kpis.bestContent && (
+                <ArrowUpRight className="w-3.5 h-3.5 text-[#4A5D52] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#2D6A4F]" />
+              )}
+            </div>
             {kpis.bestContent ? (
               <button
                 type="button"
                 onClick={() => onSelectContent(kpis.bestContent!)}
-                className="text-left group block w-full"
+                className="text-left block w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2D6A4F]/40 rounded-md"
               >
-                <div className="text-sm font-semibold text-[#0F2419] group-hover:text-[#2D6A4F] line-clamp-1">
+                <div className="text-sm font-semibold text-[#0F2419] group-hover:text-[#2D6A4F] transition-colors duration-200 line-clamp-1">
                   {kpis.bestContent.title}
                 </div>
                 <div className="text-xs font-mono-num text-[#8B5E3C] mt-1">
-                  {formatCompactNumber(kpis.bestContent.views)} views ·{' '}
-                  {platformLabel(kpis.bestContent.platform)}
+                  <AnimatedMetricNumber
+                    value={kpis.bestContent.views ?? 0}
+                    format="compact"
+                  />{' '}
+                  views · {platformLabel(kpis.bestContent.platform)}
                 </div>
               </button>
             ) : (

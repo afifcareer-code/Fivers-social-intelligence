@@ -4,8 +4,8 @@ import type {
   ParentPillar,
   Platform,
   SocialAccount,
-} from '../types/uripTani.ts';
-import { computeEngagementRate } from '../utils/analyticsEngine.ts';
+} from '../types/uripTani';
+import { computeEngagementRate } from '../utils/analyticsEngine';
 
 function formatWibDateTime(date: Date): string {
   const formatter = new Intl.DateTimeFormat('en-GB', {

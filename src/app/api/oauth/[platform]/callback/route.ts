@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_COOKIE_OPTIONS,
+  STATE_COOKIE_NAME,
+  consumeOAuthState,
+  getAppUrl,
+  renderOAuthCallbackHtml,
+  upsertPlatformTokenInSession,
+} from '@/src/server/oauthHelpers';
+import { exchangeOAuthCode } from '@/src/server/oauthRegistry';
+import type { Platform } from '@/src/types/uripTani';
+
+function htmlResponse(html: string, status = 200) {
+  return new NextResponse(html, {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
+}
+
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ platform: string }> }
+) {
+  const { platform: rawPlatform } = await context.params;
+  if (!['instagram', 'tiktok', 'youtube'].includes(rawPlatform)) {
+    return htmlResponse(renderOAuthCallbackHtml(false, 'youtube', 'Unsupported platform'), 400);
+  }
+  const platform = rawPlatform as Platform;
+
+  const url = req.nextUrl;
+  const error = url.searchParams.get('error') ?? undefined;
+  const code = url.searchParams.get('code') ?? undefined;
+  const state = url.searchParams.get('state') ?? undefined;
+  const stateCookie = req.cookies.get(STATE_COOKIE_NAME)?.value;
+
+  const clearState = (res: NextResponse) => {
+    res.cookies.set(STATE_COOKIE_NAME, '', {
+      path: '/api/oauth',
+      maxAge: 0,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+    });
+    return res;
+  };
+
+  if (error || !code || !consumeOAuthState(platform, state, stateCookie)) {
+    return clearState(
+      htmlResponse(
+        renderOAuthCallbackHtml(false, platform, error || 'Invalid or expired OAuth state'),
+        400
+      )
+    );
+  }
+
+  try {
+    const appUrl = getAppUrl(req);
+    const tokens = await exchangeOAuthCode(platform, code, appUrl);
+    const existingSessionCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+    const { cookieValue } = upsertPlatformTokenInSession(existingSessionCookie, {
+      platform,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresAt: tokens.expiresAt,
+      connectedAt: new Date().toISOString(),
+      lastError: null,
+    });
+
+    const res = htmlResponse(renderOAuthCallbackHtml(true, platform), 200);
+    res.cookies.set(SESSION_COOKIE_NAME, cookieValue, SESSION_COOKIE_OPTIONS);
+    return clearState(res);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'OAuth token exchange failed';
+    return clearState(
+      htmlResponse(renderOAuthCallbackHtml(false, platform, msg), 500)
+    );
+  }
+}

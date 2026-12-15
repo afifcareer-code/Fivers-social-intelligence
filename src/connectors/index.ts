@@ -1,8 +1,8 @@
 import type { Platform } from '../types/uripTani';
 import type { PlatformConnector } from './base';
-import { InstagramConnector } from './instagram.ts';
-import { TikTokConnector } from './tiktok.ts';
-import { YouTubeConnector } from './youtube.ts';
+import { InstagramConnector } from './instagram';
+import { TikTokConnector } from './tiktok';
+import { YouTubeConnector } from './youtube';
 
 const registry: Record<Platform, PlatformConnector> = {
   instagram: new InstagramConnector(),

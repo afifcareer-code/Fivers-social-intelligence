@@ -1,6 +1,6 @@
-import type { OAuthConfigStatus } from '../connectors/base.ts';
-import type { Platform } from '../types/uripTani.ts';
-import { getOAuthCallbackUri } from './oauthHelpers.ts';
+import type { OAuthConfigStatus } from '../connectors/base';
+import type { Platform } from '../types/uripTani';
+import { getOAuthCallbackUri } from './oauthHelpers';
 
 export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
   const base = appUrl.replace(/\/+$/, '');
@@ -53,9 +53,10 @@ export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
 
 export function buildOAuthAuthorizeUrl(
   platform: Platform,
-  state: string
+  state: string,
+  appUrl?: string
 ): { url: string } | { error: string; missingEnvVars: string[] } {
-  const callbackUrl = getOAuthCallbackUri(platform);
+  const callbackUrl = getOAuthCallbackUri(platform, appUrl);
 
   if (platform === 'instagram') {
     const clientId = process.env['INSTAGRAM_APP_ID']?.trim();
@@ -114,13 +115,14 @@ export function buildOAuthAuthorizeUrl(
 
 export async function exchangeOAuthCode(
   platform: Platform,
-  code: string
+  code: string,
+  appUrl?: string
 ): Promise<{
   accessToken: string;
   refreshToken?: string;
   expiresAt?: number;
 }> {
-  const redirectUri = getOAuthCallbackUri(platform);
+  const redirectUri = getOAuthCallbackUri(platform, appUrl);
 
   if (platform === 'youtube') {
     const clientId = process.env['GOOGLE_CLIENT_ID']?.trim() || '';

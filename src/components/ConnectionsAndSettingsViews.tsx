@@ -245,6 +245,7 @@ export function SocialAccountsView({
 interface SettingsViewProps {
   dataMode: DataMode;
   isSignedIn: boolean;
+  signingIn?: boolean;
   userEmail: string | null;
   onChangeDataMode: (mode: DataMode) => void;
   onSignIn: () => void;
@@ -254,6 +255,7 @@ interface SettingsViewProps {
 export function SettingsView({
   dataMode,
   isSignedIn,
+  signingIn = false,
   userEmail,
   onChangeDataMode,
   onSignIn,
@@ -326,10 +328,11 @@ export function SettingsView({
           ) : (
             <button
               type="button"
+              disabled={signingIn}
               onClick={onSignIn}
-              className="px-3.5 py-2 bg-[#2D6A4F] text-white rounded-lg font-medium hover:bg-[#0F2419]"
+              className="px-3.5 py-2 bg-[#2D6A4F] text-white rounded-lg font-medium hover:bg-[#0F2419] disabled:opacity-60"
             >
-              Sign In with Google
+              {signingIn ? 'Signing in...' : 'Sign In with Google'}
             </button>
           )}
         </div>

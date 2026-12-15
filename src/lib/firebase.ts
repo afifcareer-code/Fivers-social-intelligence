@@ -88,6 +88,67 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+
+export interface FormattedAuthError {
+  code: string;
+  message: string;
+  unauthorizedHostname?: string;
+}
+
+export function formatFirebaseAuthError(error: unknown): FormattedAuthError {
+  const rawCode =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const rawMessage = error instanceof Error ? error.message : String(error ?? '');
+  const code =
+    rawCode ||
+    rawMessage.match(/\((auth\/[a-z0-9-]+)\)/i)?.[1] ||
+    'auth/unknown';
+
+  const hostname =
+    typeof window !== 'undefined' ? window.location.hostname : '';
+
+  if (code === 'auth/unauthorized-domain') {
+    return {
+      code,
+      unauthorizedHostname: hostname,
+      message: `Domain "${hostname}" belum didaftarkan di Firebase Authorized Domains. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains agar Google Login bisa dipakai.`,
+    };
+  }
+  if (code === 'auth/popup-blocked') {
+    return {
+      code,
+      message:
+        'Popup login diblokir oleh browser. Izinkan popup untuk situs ini lalu klik Sign In lagi.',
+    };
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return {
+      code,
+      message: 'Jendela login Google ditutup sebelum selesai. Silakan coba lagi.',
+    };
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return {
+      code,
+      message: 'Permintaan login sebelumnya dibatalkan. Silakan klik tombol Sign In sekali lagi.',
+    };
+  }
+  if (code === 'auth/network-request-failed') {
+    return {
+      code,
+      message: 'Koneksi jaringan ke Firebase Auth gagal. Periksa internet Anda lalu coba lagi.',
+    };
+  }
+
+  return {
+    code,
+    message: rawMessage || 'Google Sign-In gagal. Silakan coba lagi.',
+  };
+}
+
 export async function signInWithGoogle(): Promise<User> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });

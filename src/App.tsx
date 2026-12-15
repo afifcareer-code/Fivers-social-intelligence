@@ -62,6 +62,9 @@ import {
   auth,
   connectYouTubeViaGoogleSignIn,
   db,
+  FIREBASE_PROJECT_ID,
+  formatFirebaseAuthError,
+  type FormattedAuthError,
   handleFirestoreError,
   OperationType,
   signInWithGoogle,
@@ -187,7 +190,10 @@ function UripTaniWorkspace() {
 
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorDetail, setAuthErrorDetail] = useState<FormattedAuthError | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
 
   const syncLivePlatforms = useCallback(async (platforms?: Platform[]) => {
     const res = await fetch('/api/live/sync', {
@@ -591,11 +597,8 @@ function UripTaniWorkspace() {
         );
       }
     } catch (err) {
-      setOauthFeedback(
-        err instanceof Error
-          ? `Google Sign-In (YouTube): ${err.message}`
-          : 'Google Sign-In for YouTube failed or was cancelled.'
-      );
+      const formatted = formatFirebaseAuthError(err);
+      setOauthFeedback(`Google Sign-In (YouTube): ${formatted.message}`);
     } finally {
       setConnectingGoogleYouTube(false);
     }
@@ -803,13 +806,18 @@ function UripTaniWorkspace() {
   }
 
   async function handleSignIn() {
+    if (signingIn) return;
+    setSigningIn(true);
     setAuthError(null);
+    setAuthErrorDetail(null);
     try {
       await signInWithGoogle();
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Google Sign-In failed.'
-      );
+      const formatted = formatFirebaseAuthError(err);
+      setAuthError(formatted.message);
+      setAuthErrorDetail(formatted);
+    } finally {
+      setSigningIn(false);
     }
   }
 
@@ -833,13 +841,14 @@ function UripTaniWorkspace() {
     ) : null;
 
   return (
-    <div className="min-h-screen flex bg-[#F5F0E8] text-[#0F2419]">
+    <div className="min-h-screen flex bg-[#F5F0E8] text-[#0F2419] overflow-x-clip">
       <Sidebar
         activeRoute={activeRoute}
         onNavigate={setActiveRoute}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         authUser={authUser}
+        signingIn={signingIn}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void signOutUser()}
       />
@@ -915,8 +924,55 @@ function UripTaniWorkspace() {
         </header>
 
         {authError && (
-          <div className="mx-4 sm:mx-6 mt-4 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] rounded-lg px-4 py-2.5 text-xs">
-            {authError}
+          <div
+            role="alert"
+            className="mx-4 sm:mx-6 mt-4 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] rounded-lg px-3.5 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 max-w-full overflow-hidden"
+          >
+            <div className="space-y-1 min-w-0 flex-1 break-words">
+              <div className="font-semibold">Google Sign-In belum berhasil</div>
+              <div className="break-words">{authError}</div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+              {authErrorDetail?.unauthorizedHostname && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                        void navigator.clipboard.writeText(
+                          authErrorDetail.unauthorizedHostname!
+                        );
+                        setCopiedDomain(true);
+                        window.setTimeout(() => setCopiedDomain(false), 1800);
+                      }
+                    }}
+                    className="px-2.5 py-1 bg-white border border-[#FECACA] rounded font-mono-num text-[11px] font-medium text-[#991B1B] hover:bg-[#FEE2E2] max-w-full truncate"
+                  >
+                    {copiedDomain
+                      ? 'Domain disalin'
+                      : `Copy: ${authErrorDetail.unauthorizedHostname}`}
+                  </button>
+                  <a
+                    href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 bg-[#991B1B] text-white rounded text-[11px] font-medium hover:bg-[#7F1D1D] max-w-full"
+                  >
+                    Buka Firebase Authorized Domains
+                  </a>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError(null);
+                  setAuthErrorDetail(null);
+                }}
+                className="px-2.5 py-1 border border-[#FECACA] rounded text-[11px] font-medium hover:bg-[#FEE2E2]"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         )}
 
@@ -1085,6 +1141,7 @@ function UripTaniWorkspace() {
             <SettingsView
               dataMode={dataMode}
               isSignedIn={Boolean(authUser)}
+              signingIn={signingIn}
               userEmail={authUser?.email ?? null}
               onChangeDataMode={handleChangeDataMode}
               onSignIn={() => void handleSignIn()}

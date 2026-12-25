@@ -43,7 +43,7 @@ export function buildDiagnosticsReport(
       const envConfigured = cfg.configured;
       const hasToken = Boolean(tokenBundle?.accessToken);
       const expired = hasToken ? isTokenExpired(tokenBundle) : false;
-      // Meta renews with the access token itself, which only works before it expires.
+      // Instagram tokens are issued without an expiry, so a live one needs no refresh token.
       const hasRefreshToken =
         cfg.configured &&
         (platform === 'instagram'

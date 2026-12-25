@@ -831,27 +831,32 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
   const now = new Date();
   const nextSync = new Date(now.getTime() + 15 * 60 * 1000);
 
-  const meResp = await fetch(
-    `https://graph.instagram.com/${META_GRAPH_VERSION}/me?fields=user_id,username,name,profile_picture_url,followers_count,media_count&access_token=${encodeURIComponent(accessToken)}`
+  const accountsResp = await fetch(
+    `https://graph.facebook.com/${META_GRAPH_VERSION}/me/assigned_instagram_accounts?fields=id,username,name,profile_picture_url,followers_count,media_count&access_token=${encodeURIComponent(accessToken)}`
   );
-  interface InstagramProfile {
-    user_id?: string;
-    username?: string;
-    name?: string;
-    profile_picture_url?: string;
-    followers_count?: number;
-    media_count?: number;
-  }
-  const meJson = (await meResp.json()) as InstagramProfile & {
-    data?: InstagramProfile[];
+  const accountsJson = (await accountsResp.json()) as {
+    data?: Array<{
+      id: string;
+      username?: string;
+      name?: string;
+      profile_picture_url?: string;
+      followers_count?: number;
+      media_count?: number;
+    }>;
     error?: { message?: string };
   };
-  const profile = meJson.data?.[0] ?? meJson;
 
-  if (!meResp.ok || !profile.user_id) {
-    throw new Error(meJson.error?.message || `Instagram profile API returned ${meResp.status}`);
+  if (!accountsResp.ok) {
+    throw new Error(
+      accountsJson.error?.message || `Instagram accounts API returned ${accountsResp.status}`
+    );
   }
-  const ig = { ...profile, id: String(profile.user_id) };
+  const ig = accountsJson.data?.[0];
+  if (!ig) {
+    throw new Error(
+      'Login berhasil, tapi tidak ada akun Instagram yang diizinkan. Hubungkan ulang dan centang akun Instagram-nya.'
+    );
+  }
 
   const handle = ig.username ? `@${ig.username.replace(/^@/, '')}` : ig.name || 'Instagram Account';
   const account: SocialAccount = {
@@ -877,7 +882,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
   };
 
   const mediaResp = await fetch(
-    `https://graph.instagram.com/${META_GRAPH_VERSION}/${encodeURIComponent(ig.id)}/media?fields=id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=50&access_token=${encodeURIComponent(accessToken)}`
+    `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(ig.id)}/media?fields=id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=50&access_token=${encodeURIComponent(accessToken)}`
   );
   const mediaJson = (await mediaResp.json()) as {
     data?: Array<{
@@ -943,7 +948,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     try {
       for (const metrics of metricSets) {
         const insResp = await fetch(
-          `https://graph.instagram.com/${META_GRAPH_VERSION}/${encodeURIComponent(m.id)}/insights?metric=${metrics}&access_token=${encodeURIComponent(accessToken)}`
+          `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(m.id)}/insights?metric=${metrics}&access_token=${encodeURIComponent(accessToken)}`
         );
         if (!insResp.ok) continue;
         const insJson = (await insResp.json()) as {
@@ -1065,7 +1070,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     const perPost: AudienceComment[] = [];
     try {
       const cResp = await fetch(
-        `https://graph.instagram.com/${META_GRAPH_VERSION}/${encodeURIComponent(item.platformContentId)}/comments?fields=id,text,username,timestamp,like_count&limit=15&access_token=${encodeURIComponent(accessToken)}`
+        `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(item.platformContentId)}/comments?fields=id,text,username,timestamp,like_count&limit=15&access_token=${encodeURIComponent(accessToken)}`
       );
       if (!cResp.ok) return perPost;
       const cJson = (await cResp.json()) as {

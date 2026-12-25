@@ -91,6 +91,7 @@ import {
   mergePlatformContentItems,
   parseStudioAnalyticsCsv,
 } from './utils/studioCsvImporter';
+import { COPY, getStoredLang, setStoredLang, type Lang } from './utils/i18n';
 
 const INITIAL_DEMO_ANALYST_MESSAGES: AnalystMessage[] = [
   {
@@ -175,6 +176,16 @@ interface UripTaniWorkspaceProps {
 function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspaceProps) {
   const [activeRoute, setActiveRoute] = useState<NavRoute>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [lang, setLang] = useState<Lang>('id');
+
+  useEffect(() => {
+    setLang(getStoredLang());
+  }, []);
+
+  function handleChangeLang(next: Lang) {
+    setLang(next);
+    setStoredLang(next);
+  }
 
   const [dataMode, setDataMode] = useState<DataMode>('live');
   const [syncing, setSyncing] = useState(false);
@@ -1053,10 +1064,12 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
     onSignOut();
   }
 
-  const routeMeta = ROUTE_TITLES[activeRoute];
+  const t = COPY[lang];
+  const routeMeta = t.titles[activeRoute];
 
   const liveDiagnosticsNode = (
     <LiveDiagnosticsPanel
+      lang={lang}
       diagnostics={liveDiagnostics}
       checkingHealth={checkingHealth}
       syncingPlatform={syncingPlatform}
@@ -1075,9 +1088,41 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
     />
   );
 
+  const subTabs: Array<{ id: NavRoute; label: string }> = activeRoute.startsWith('analytics-')
+    ? [
+        { id: 'analytics-cross-platform', label: t.subTabs.channelsAll },
+        { id: 'analytics-tiktok', label: 'TikTok' },
+        { id: 'analytics-instagram', label: 'Instagram' },
+        { id: 'analytics-youtube', label: 'YouTube' },
+        { id: 'analytics-threads', label: 'Threads' },
+      ]
+    : activeRoute.startsWith('content-')
+      ? [
+          { id: 'content-all', label: t.subTabs.contentAll },
+          { id: 'content-top', label: t.subTabs.contentTop },
+          { id: 'content-underperforming', label: t.subTabs.contentDrop },
+          { id: 'content-dna', label: t.subTabs.contentDna },
+          { id: 'content-hooks', label: t.subTabs.contentHooks },
+        ]
+      : activeRoute.startsWith('audience-')
+        ? [
+            { id: 'audience-comments', label: t.subTabs.audienceComments },
+            { id: 'audience-topics', label: t.subTabs.audienceTopics },
+            { id: 'audience-questions', label: t.subTabs.audienceQuestions },
+          ]
+        : activeRoute.startsWith('ai-')
+          ? [
+              { id: 'ai-analyst', label: t.subTabs.aiAnalyst },
+              { id: 'ai-insights', label: t.subTabs.aiInsights },
+              { id: 'ai-gaps', label: t.subTabs.aiGaps },
+              { id: 'ai-strategy', label: t.subTabs.aiStrategy },
+            ]
+          : [];
+
   return (
     <div className="min-h-screen flex bg-[#F3F5F8] text-[#0F172A] overflow-x-clip">
       <Sidebar
+        lang={lang}
         activeRoute={activeRoute}
         onNavigate={setActiveRoute}
         mobileOpen={mobileMenuOpen}
@@ -1087,8 +1132,8 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Analyst Bar */}
-        <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -1111,38 +1156,34 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Live Channel Status Pills */}
+            {/* Language Toggle (ID / EN) */}
             <div
-              className="hidden sm:inline-flex items-center bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/80 gap-0.5"
-              aria-label="Connected platform status"
+              role="group"
+              aria-label="Language switch"
+              className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/80"
             >
-              {PLATFORMS.map((plat) => {
-                const isActive = connectedPlatforms.has(plat);
-                const routeId = `analytics-${plat}` as NavRoute;
-                return (
-                  <button
-                    key={plat}
-                    type="button"
-                    onClick={() =>
-                      setActiveRoute(isActive ? routeId : 'connections-accounts')
-                    }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
-                      activeRoute === routeId
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : isActive
-                          ? 'text-slate-800 hover:bg-white/70'
-                          : 'text-slate-400 hover:text-slate-600'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isActive ? 'bg-emerald-500' : 'bg-slate-300'
-                      }`}
-                    />
-                    <span>{platformLabel(plat)}</span>
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() => handleChangeLang('id')}
+                className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all ${
+                  lang === 'id'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                ID
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeLang('en')}
+                className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all ${
+                  lang === 'en'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                EN
+              </button>
             </div>
 
             <span
@@ -1163,15 +1204,38 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               className="px-3.5 py-1.5 bg-[#090E1A] text-white text-xs font-semibold rounded-xl hover:bg-emerald-500 hover:text-[#090E1A] disabled:opacity-50 transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span>{syncing ? 'Syncing...' : 'Sync Now'}</span>
+              <span>{syncing ? t.header.syncing : t.header.syncNow}</span>
             </button>
           </div>
         </header>
 
         {/* Main Workspace Content */}
-        <main className="flex-1 px-4 sm:px-6 py-6 max-w-[1400px] w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-6 py-5 max-w-[1400px] w-full mx-auto space-y-5">
+          {subTabs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200/80 p-1.5 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03)] w-fit max-w-full">
+              {subTabs.map((tab) => {
+                const active = activeRoute === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveRoute(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
+                      active
+                        ? 'bg-[#090E1A] text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {activeRoute === 'overview' && (
             <OverviewView
+              lang={lang}
               dataMode={dataMode}
               liveDiagnosticsSlot={liveDiagnosticsNode}
               items={activeContent}
@@ -1190,6 +1254,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'analytics-cross-platform' && (
             <CrossPlatformView
+              lang={lang}
               groups={crossPlatformGroups}
               comparison={platformComparison}
               onSelectContent={setSelectedContent}
@@ -1198,6 +1263,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'analytics-tiktok' && (
             <PlatformDetailView
+              lang={lang}
               platform="tiktok"
               account={accounts.find((a) => a.platform === 'tiktok')}
               items={activeContent}
@@ -1208,6 +1274,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'analytics-instagram' && (
             <PlatformDetailView
+              lang={lang}
               platform="instagram"
               account={accounts.find((a) => a.platform === 'instagram')}
               items={activeContent}
@@ -1218,6 +1285,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'analytics-threads' && (
             <PlatformDetailView
+              lang={lang}
               platform="threads"
               account={accounts.find((a) => a.platform === 'threads')}
               items={activeContent}
@@ -1228,6 +1296,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'analytics-youtube' && (
             <PlatformDetailView
+              lang={lang}
               platform="youtube"
               account={accounts.find((a) => a.platform === 'youtube')}
               items={activeContent}

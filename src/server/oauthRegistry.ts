@@ -28,11 +28,9 @@ export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
         getMissingEnvVars(['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET']).length === 0,
       requiredEnvVars: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
       requiredScopes: [
-        'instagram_basic',
-        'instagram_manage_insights',
-        'instagram_manage_comments',
-        'pages_show_list',
-        'pages_read_engagement',
+        'instagram_business_basic',
+        'instagram_business_manage_insights',
+        'instagram_business_manage_comments',
       ],
       oauthStartUrl: `${base}/api/oauth/instagram/start`,
     },
@@ -81,7 +79,7 @@ export function buildOAuthAuthorizeUrl(
     const clientId = process.env['INSTAGRAM_APP_ID']?.trim();
     if (!clientId || !process.env['INSTAGRAM_APP_SECRET']?.trim()) {
       return {
-        error: 'Instagram Graph OAuth credentials are not configured on the server.',
+        error: 'Instagram OAuth credentials are not configured on the server.',
         missingEnvVars: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
       };
     }
@@ -89,11 +87,11 @@ export function buildOAuthAuthorizeUrl(
       client_id: clientId,
       redirect_uri: callbackUrl,
       scope:
-        'instagram_basic,instagram_manage_insights,instagram_manage_comments,pages_show_list,pages_read_engagement',
+        'instagram_business_basic,instagram_business_manage_insights,instagram_business_manage_comments',
       response_type: 'code',
       state,
     });
-    return { url: `https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth?${params.toString()}` };
+    return { url: `https://www.instagram.com/oauth/authorize?${params.toString()}` };
   }
 
   if (platform === 'tiktok') {
@@ -133,38 +131,30 @@ export function buildOAuthAuthorizeUrl(
   return { url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` };
 }
 
-async function exchangeMetaLongLivedToken(
-  shortLivedToken: string,
-  appId: string,
-  appSecret: string
-): Promise<{ accessToken: string; expiresAt?: number }> {
-  try {
-    const params = new URLSearchParams({
-      grant_type: 'fb_exchange_token',
-      client_id: appId,
-      client_secret: appSecret,
-      fb_exchange_token: shortLivedToken,
-    });
-    const resp = await fetch(
-      `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${params.toString()}`,
-      { headers: { Accept: 'application/json' } }
-    );
-    const data = (await resp.json()) as {
-      access_token?: string;
-      expires_in?: number;
-    };
-    if (resp.ok && data.access_token) {
-      // Meta long-lived tokens typically last 60 days (5184000s)
-      const expiresSec = data.expires_in ?? 60 * 24 * 60 * 60;
-      return {
-        accessToken: data.access_token,
-        expiresAt: Date.now() + expiresSec * 1000,
-      };
-    }
-  } catch {
-    // Fall back to the initial access token if long-lived exchange fails
+interface InstagramTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  error_message?: string;
+  error?: { message?: string };
+}
+
+/** Trades a 1-hour token for a 60-day one, or renews a 60-day token that is at least a day old. */
+async function fetchInstagramLongLivedToken(
+  path: 'access_token' | 'refresh_access_token',
+  params: Record<string, string>
+): Promise<{ accessToken: string; expiresAt: number }> {
+  const resp = await fetch(
+    `https://graph.instagram.com/${path}?${new URLSearchParams(params).toString()}`,
+    { headers: { Accept: 'application/json' } }
+  );
+  const data = (await resp.json()) as InstagramTokenResponse;
+  if (!resp.ok || !data.access_token) {
+    throw new Error(data.error?.message || 'Instagram long-lived token request failed');
   }
-  return { accessToken: shortLivedToken };
+  return {
+    accessToken: data.access_token,
+    expiresAt: Date.now() + (data.expires_in ?? 60 * 24 * 60 * 60) * 1000,
+  };
 }
 
 export async function exchangeOAuthCode(
@@ -246,37 +236,39 @@ export async function exchangeOAuthCode(
     };
   }
 
-  // Instagram / Meta Graph API -> exchange code, then upgrade to 60-day long-lived token
-  const appId = process.env['INSTAGRAM_APP_ID']?.trim() || '';
+  // Instagram Login: exchange the code, then upgrade to a 60-day token
   const appSecret = process.env['INSTAGRAM_APP_SECRET']?.trim() || '';
-  const tokenParams = new URLSearchParams({
-    client_id: appId,
-    client_secret: appSecret,
-    redirect_uri: redirectUri,
-    code,
+  const resp = await fetch('https://api.instagram.com/oauth/access_token', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({
+      client_id: process.env['INSTAGRAM_APP_ID']?.trim() || '',
+      client_secret: appSecret,
+      grant_type: 'authorization_code',
+      redirect_uri: redirectUri,
+      // Instagram appends "#_" to the redirect; it is not part of the code.
+      code: code.replace(/#_$/, ''),
+    }),
   });
-  const resp = await fetch(
-    `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${tokenParams.toString()}`,
-    { headers: { Accept: 'application/json' } }
-  );
-  const data = (await resp.json()) as {
-    access_token?: string;
-    expires_in?: number;
-    error?: { message?: string };
+  const raw = (await resp.json()) as InstagramTokenResponse & {
+    data?: InstagramTokenResponse[];
   };
-  if (!resp.ok || !data.access_token) {
-    throw new Error(data.error?.message || 'Instagram OAuth token exchange failed');
+  const shortLived = raw.data?.[0]?.access_token ?? raw.access_token;
+  if (!resp.ok || !shortLived) {
+    throw new Error(
+      raw.error_message || raw.error?.message || 'Instagram OAuth token exchange failed'
+    );
   }
 
-  const longLived = await exchangeMetaLongLivedToken(data.access_token, appId, appSecret);
-  return {
-    accessToken: longLived.accessToken,
-    // No refreshToken: Meta renews with the access token itself, and storing it twice
-    // would push the session cookie towards the 4 KB browser limit.
-    expiresAt:
-      longLived.expiresAt ??
-      (data.expires_in ? Date.now() + data.expires_in * 1000 : undefined),
-  };
+  // No refreshToken: Instagram renews with the access token itself.
+  return fetchInstagramLongLivedToken('access_token', {
+    grant_type: 'ig_exchange_token',
+    client_secret: appSecret,
+    access_token: shortLived,
+  });
 }
 
 export async function refreshPlatformAccessToken(
@@ -361,20 +353,12 @@ export async function refreshPlatformAccessToken(
     };
   }
 
-  // Instagram long-lived token exchange/refresh (works while token is still valid)
-  const appId = process.env['INSTAGRAM_APP_ID']?.trim();
-  const appSecret = process.env['INSTAGRAM_APP_SECRET']?.trim();
-  if (!bundle.accessToken || !appId || !appSecret || isTokenExpired(bundle)) {
-    return null;
-  }
-  const refreshed = await exchangeMetaLongLivedToken(bundle.accessToken, appId, appSecret);
-  if (refreshed.accessToken && refreshed.expiresAt) {
-    return {
-      accessToken: refreshed.accessToken,
-      expiresAt: refreshed.expiresAt,
-    };
-  }
-  return null;
+  // Instagram renews a long-lived token only while it is still valid
+  if (!bundle.accessToken || isTokenExpired(bundle)) return null;
+  return fetchInstagramLongLivedToken('refresh_access_token', {
+    grant_type: 'ig_refresh_token',
+    access_token: bundle.accessToken,
+  });
 }
 
 export async function ensureFreshPlatformToken(

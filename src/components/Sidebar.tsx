@@ -88,7 +88,7 @@ export const ROUTE_TITLES: Record<NavRoute, { section: string; title: string }> 
   'ai-insights': { section: 'AI Studio', title: 'Evidence-Based Insights' },
   'ai-gaps': { section: 'AI Studio', title: 'Content Gap Analysis' },
   'ai-strategy': { section: 'AI Studio', title: 'Content Strategy Generator' },
-  'connections-accounts': { section: 'Workspace', title: 'Accounts & Studio CSV' },
+  'connections-accounts': { section: 'Workspace', title: 'Accounts' },
   settings: { section: 'Workspace', title: 'Settings & Architecture' },
 };
 

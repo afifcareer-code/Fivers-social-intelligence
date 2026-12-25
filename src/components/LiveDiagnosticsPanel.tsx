@@ -73,7 +73,7 @@ export function LiveDiagnosticsPanel({
             )}
           </div>
           <p className="text-[11.5px] text-slate-500">
-            Hubungkan OAuth resmi TikTok, Instagram, dan YouTube — atau unggah ekspor CSV Studio di menu Accounts.
+            Hubungkan akun TikTok, Instagram, dan YouTube untuk menarik data langsung dari platformnya.
           </p>
         </div>
 
@@ -107,7 +107,7 @@ export function LiveDiagnosticsPanel({
               className="px-3 py-1.5 text-[11px] font-semibold bg-slate-50 border border-slate-200 text-slate-800 rounded-lg hover:bg-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <BookOpen className="w-3 h-3 text-emerald-600" />
-              <span>Import CSV</span>
+              <span>Panduan</span>
             </button>
           )}
         </div>
@@ -233,7 +233,7 @@ export function LiveDiagnosticsPanel({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  {p.platform === 'youtube' && onConnectYouTubeWithGoogle && (
+                  {p.platform === 'youtube' && !p.envConfigured && onConnectYouTubeWithGoogle && (
                     <button
                       type="button"
                       disabled={connectingGoogleYouTube}
@@ -255,7 +255,7 @@ export function LiveDiagnosticsPanel({
                     disabled={connectingPlatform === p.platform}
                     onClick={() => onConnectPlatform(p.platform)}
                     className={`w-full px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors ${
-                      p.envConfigured && p.platform !== 'youtube'
+                      p.envConfigured
                         ? 'bg-[#2D6A4F] text-white hover:bg-[#0F2419]'
                         : 'bg-white border border-[#0F2419]/15 text-[#0F2419] hover:bg-[#EDE5D8]'
                     }`}

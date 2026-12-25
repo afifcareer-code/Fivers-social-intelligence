@@ -161,7 +161,7 @@ export function SocialAccountsView({
               Connected Social Accounts
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Menampilkan akun nyata dari sesi OAuth dan/atau hasil impor resmi Studio CSV. Data tersimpan otomatis di workspace Anda.
+              Menampilkan akun yang terhubung ke platformnya. Data tersimpan di browser ini.
             </p>
           </div>
           <button
@@ -301,7 +301,7 @@ export function SocialAccountsView({
                       className="px-3 py-2 text-xs font-medium rounded-lg border border-[#0F2419]/15 text-[#0F2419] hover:bg-[#FAF7F2] transition-colors inline-flex items-center justify-center gap-1.5"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Clear CSV</span>
+                      <span>Hapus data</span>
                     </button>
                   )}
                 </div>
@@ -437,12 +437,12 @@ export function SocialAccountsView({
       <section className="bg-white border border-[#0F2419]/10 rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#0F2419]/10">
           <h3 className="text-base font-bold font-display text-[#0F2419]">
-            Synchronization History ({dataMode === 'live' ? 'Live API & Studio' : 'Demo'})
+            Synchronization History ({dataMode === 'live' ? 'Live API' : 'Demo'})
           </h3>
         </div>
         {syncLogs.length === 0 ? (
           <div className="px-5 py-6 text-xs text-[#4A5D52]">
-            Belum ada riwayat sinkronisasi Live. Hubungkan platform via OAuth lalu klik Sync Now, atau unggah file CSV Studio di atas.
+            Belum ada riwayat sinkronisasi Live. Hubungkan platform via OAuth lalu klik Sync Now.
           </div>
         ) : (
           <div className="divide-y divide-[#0F2419]/8">
@@ -502,7 +502,7 @@ export function SettingsView({
               Live Data Workspace
             </h2>
             <p className="text-xs text-slate-500 max-w-2xl">
-              Workspace ini berjalan penuh pada data nyata dari koneksi OAuth resmi (TikTok, Instagram, YouTube) serta impor CSV Studio.
+              Workspace ini berjalan penuh pada data nyata dari koneksi OAuth resmi (TikTok, Instagram, YouTube).
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700">

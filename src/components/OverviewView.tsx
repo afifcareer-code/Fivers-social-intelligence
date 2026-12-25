@@ -141,7 +141,7 @@ export function OverviewView({
             </div>
             <div className="text-[11px] text-slate-500">
               {items.length === 0
-                ? 'Connect OAuth or CSV'
+                ? 'Hubungkan akun dulu'
                 : kpis.totalFollowerGrowth === null
                   ? 'Mulai terhitung setelah sync di hari kedua'
                   : kpis.followerGrowthSince
@@ -223,11 +223,11 @@ export function OverviewView({
             <h2 className="text-xl sm:text-2xl font-bold font-display text-white leading-snug tracking-tight">
               {topPillar
                 ? `${topPillar.pillar} content leads with ${topPillar.shareOfViewsPct}% of total views — powered by ${contentDna.hook} hooks.`
-                : 'Connect your social accounts or import Studio CSV to unlock live cross-platform analytics.'}
+                : 'Connect your social accounts to unlock live cross-platform analytics.'}
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
               {items.length === 0 ? (
-                'Connect YouTube, Instagram, or TikTok above via official OAuth, or upload your Studio CSV export in Accounts to populate real metrics immediately.'
+                'Connect YouTube, Instagram, or TikTok above to see real metrics.'
               ) : questionHook && statementHook ? (
                 <>
                   Question hooks averaged{' '}
@@ -255,7 +255,7 @@ export function OverviewView({
               <Activity className="w-3.5 h-3.5 text-[#34D399]" />
               <span>
                 {items.length === 0
-                  ? 'Next step: Connect OAuth or Import CSV'
+                  ? 'Next step: connect an account'
                   : `Sweet spot format: ${contentDna.duration}`}
               </span>
             </div>
@@ -266,7 +266,7 @@ export function OverviewView({
                 className="px-4 py-2 bg-[#10B981] text-[#0B1120] text-xs font-bold rounded-xl hover:bg-[#34D399] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Manage Accounts &amp; CSV</span>
+                <span>Manage Accounts</span>
               </button>
               <button
                 type="button"
@@ -355,7 +355,7 @@ export function OverviewView({
           <div className="divide-y divide-slate-100">
             {topRanked.length === 0 ? (
               <div className="py-6 text-xs text-slate-500">
-                No synced posts yet. Connect a live account above or upload a Studio CSV export in Accounts.
+                No synced posts yet. Connect a live account above.
               </div>
             ) : (
               topRanked.map((item, idx) => (

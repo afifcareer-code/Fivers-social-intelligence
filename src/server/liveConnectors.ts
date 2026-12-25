@@ -221,6 +221,13 @@ async function fetchYouTubeAnalyticsReport(
   }
 }
 
+const MAX_ITEMS_FOR_COMMENTS = 12;
+
+/** Newest posts that actually have comments, so requests are not spent on empty ones. */
+export function pickCommentedItems(items: ContentItem[]): ContentItem[] {
+  return items.filter((i) => (i.comments ?? 0) > 0).slice(0, MAX_ITEMS_FOR_COMMENTS);
+}
+
 export interface LiveFetchResult {
   account: SocialAccount;
   items: ContentItem[];
@@ -504,15 +511,21 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
     };
   });
 
-  // Fetch recent comment threads on top 8 videos concurrently
-  const commentBatches = await mapWithConcurrency(items.slice(0, 8), 4, async (item) => {
+  // OAuth access to comments needs a scope that can also edit them, so an API key is the
+  // read-only way in. Without the key, try the login token and report if YouTube refuses.
+  const commentKey = process.env['YOUTUBE_API_KEY']?.trim();
+  let commentsRefused = false;
+  const commentBatches = await mapWithConcurrency(pickCommentedItems(items), 4, async (item) => {
     const perVideo: AudienceComment[] = [];
     try {
       const cResp = await fetch(
-        `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&maxResults=15&videoId=${encodeURIComponent(item.platformContentId)}`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
+        `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&maxResults=15&videoId=${encodeURIComponent(item.platformContentId)}${commentKey ? `&key=${encodeURIComponent(commentKey)}` : ''}`,
+        commentKey ? {} : { headers: { Authorization: `Bearer ${accessToken}` } }
       );
-      if (!cResp.ok) return perVideo;
+      if (!cResp.ok) {
+        commentsRefused = true;
+        return perVideo;
+      }
       const cJson = (await cResp.json()) as {
         items?: Array<{
           id: string;
@@ -562,7 +575,7 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
     account,
     items,
     comments: commentsList,
-    message: `Fetched ${items.length} videos${analyticsBadge} and ${commentsList.length} comments from YouTube (${handle}).`,
+    message: `Fetched ${items.length} videos${analyticsBadge} and ${commentsList.length} comments from YouTube (${handle}).${commentsRefused ? ' Sebagian komentar tidak bisa dibaca: isi YOUTUBE_API_KEY di server.' : ''}`,
   };
 }
 
@@ -632,7 +645,7 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
       supportsComments: false,
       supportsFollowerAttribution: false,
       notes:
-        'Live TikTok Display API v2 connected. Unique reach, saves, retention, and comment text threads are not exposed by Display API v2 (can be enriched via TikTok Studio CSV import).',
+        'Live TikTok Display API v2 connected. Unique reach, saves, retention, and comment text threads are not exposed by Display API v2.',
     },
   };
 
@@ -798,7 +811,7 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
         },
         aiVerdict: 'Live first-party TikTok Display API v2 record.',
         whatToRepeat: ['Monitor live view & share velocity'],
-        whatToImprove: ['Import TikTok Studio CSV if you want saves & retention %'],
+        whatToImprove: ['Compare performance against platform median'],
         analysisVersion: 'live-metadata-v2',
         model: 'tiktok-display-api-v2',
         analyzedAt: now.toISOString(),
@@ -818,33 +831,27 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
   const now = new Date();
   const nextSync = new Date(now.getTime() + 15 * 60 * 1000);
 
-  const pagesResp = await fetch(
-    `https://graph.facebook.com/${META_GRAPH_VERSION}/me/accounts?fields=instagram_business_account{id,username,name,profile_picture_url,followers_count,media_count}&access_token=${encodeURIComponent(accessToken)}`
+  const meResp = await fetch(
+    `https://graph.instagram.com/${META_GRAPH_VERSION}/me?fields=user_id,username,name,profile_picture_url,followers_count,media_count&access_token=${encodeURIComponent(accessToken)}`
   );
-  const pagesJson = (await pagesResp.json()) as {
-    data?: Array<{
-      instagram_business_account?: {
-        id: string;
-        username?: string;
-        name?: string;
-        profile_picture_url?: string;
-        followers_count?: number;
-        media_count?: number;
-      };
-    }>;
+  interface InstagramProfile {
+    user_id?: string;
+    username?: string;
+    name?: string;
+    profile_picture_url?: string;
+    followers_count?: number;
+    media_count?: number;
+  }
+  const meJson = (await meResp.json()) as InstagramProfile & {
+    data?: InstagramProfile[];
     error?: { message?: string };
   };
+  const profile = meJson.data?.[0] ?? meJson;
 
-  if (!pagesResp.ok) {
-    throw new Error(pagesJson.error?.message || `Instagram Graph API returned ${pagesResp.status}`);
+  if (!meResp.ok || !profile.user_id) {
+    throw new Error(meJson.error?.message || `Instagram profile API returned ${meResp.status}`);
   }
-
-  const ig = pagesJson.data?.find((p) => p.instagram_business_account)?.instagram_business_account;
-  if (!ig) {
-    throw new Error(
-      'No Instagram Business/Creator account linked to the authenticated Facebook Page (requires pages_show_list + instagram_basic).'
-    );
-  }
+  const ig = { ...profile, id: String(profile.user_id) };
 
   const handle = ig.username ? `@${ig.username.replace(/^@/, '')}` : ig.name || 'Instagram Account';
   const account: SocialAccount = {
@@ -870,7 +877,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
   };
 
   const mediaResp = await fetch(
-    `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(ig.id)}/media?fields=id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=50&access_token=${encodeURIComponent(accessToken)}`
+    `https://graph.instagram.com/${META_GRAPH_VERSION}/${encodeURIComponent(ig.id)}/media?fields=id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=50&access_token=${encodeURIComponent(accessToken)}`
   );
   const mediaJson = (await mediaResp.json()) as {
     data?: Array<{
@@ -936,7 +943,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     try {
       for (const metrics of metricSets) {
         const insResp = await fetch(
-          `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(m.id)}/insights?metric=${metrics}&access_token=${encodeURIComponent(accessToken)}`
+          `https://graph.instagram.com/${META_GRAPH_VERSION}/${encodeURIComponent(m.id)}/insights?metric=${metrics}&access_token=${encodeURIComponent(accessToken)}`
         );
         if (!insResp.ok) continue;
         const insJson = (await insResp.json()) as {
@@ -1054,12 +1061,11 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     };
   });
 
-  // Fetch comments across top 8 posts concurrently
-  const commentBatches = await mapWithConcurrency(items.slice(0, 8), 4, async (item) => {
+  const commentBatches = await mapWithConcurrency(pickCommentedItems(items), 4, async (item) => {
     const perPost: AudienceComment[] = [];
     try {
       const cResp = await fetch(
-        `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(item.platformContentId)}/comments?fields=id,text,username,timestamp,like_count&limit=15&access_token=${encodeURIComponent(accessToken)}`
+        `https://graph.instagram.com/${META_GRAPH_VERSION}/${encodeURIComponent(item.platformContentId)}/comments?fields=id,text,username,timestamp,like_count&limit=15&access_token=${encodeURIComponent(accessToken)}`
       );
       if (!cResp.ok) return perPost;
       const cJson = (await cResp.json()) as {

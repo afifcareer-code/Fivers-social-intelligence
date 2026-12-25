@@ -97,6 +97,7 @@ import {
   detectUnderperformingContent,
   recordFollowerSnapshots,
 } from './utils/analyticsEngine';
+import { CSV_IMPORT_ENABLED } from './utils/features';
 import { platformLabel } from './utils/formatters';
 import {
   clearPersistedPlatformData,
@@ -125,7 +126,7 @@ const INITIAL_LIVE_ANALYST_MESSAGES: AnalystMessage[] = [
   {
     id: 'msg_welcome_live',
     role: 'assistant',
-    body: 'Mode Data Live aktif. Hubungkan akun TikTok, Instagram, atau YouTube via OAuth (atau impor CSV Studio) lalu sinkronkan agar seluruh metrik analitik terbarui.',
+    body: 'Mode Data Live aktif. Hubungkan akun TikTok, Instagram, atau YouTube lalu sinkronkan agar seluruh metrik analitik terbarui.',
     evidenceCount: 0,
     timestamp: 'Now',
   },
@@ -180,7 +181,7 @@ function buildLiveAccounts(
         : hasPlatformItems
           ? 'Loaded from workspace cache'
           : 'Not authenticated',
-      nextSyncAt: isOAuthReady ? 'Auto-sync 15m / Manual' : 'Connect OAuth or Import CSV',
+      nextSyncAt: isOAuthReady ? 'Auto-sync 15m / Manual' : 'Hubungkan akun dulu',
       apiCapabilities: connector.getCapabilities(),
     };
   });
@@ -1072,8 +1073,8 @@ function UripTaniWorkspace() {
         } else if ((result.accounts?.length ?? 0) === 0) {
           setOauthFeedback(
             liveContentItems.length > 0
-              ? 'Tidak ada sesi OAuth aktif untuk ditarik otomatis. Data CSV Studio Anda tetap aktif, atau hubungkan OAuth untuk auto-sync langsung.'
-              : 'Belum ada sesi OAuth aktif. Hubungkan TikTok, Instagram, atau YouTube di panel atas (atau impor CSV Studio di menu Accounts).'
+              ? 'Sesi login sudah berakhir, jadi data belum diperbarui. Hubungkan ulang akunnya di panel atas.'
+              : 'Belum ada sesi OAuth aktif. Hubungkan TikTok, Instagram, atau YouTube di panel atas.'
           );
         } else {
           setOauthFeedback(
@@ -1592,7 +1593,7 @@ function UripTaniWorkspace() {
               onToggleAutoSync={() => setAutoSyncEnabled((v) => !v)}
               onSyncNow={() => void handleSyncNow()}
               onSyncPlatform={(plat) => void handleSyncSinglePlatform(plat)}
-              onImportStudioCsv={handleImportStudioCsv}
+              onImportStudioCsv={CSV_IMPORT_ENABLED ? handleImportStudioCsv : undefined}
               onClearPlatformCache={handleClearPlatformCache}
               onToggleDemoConnection={handleToggleDemoConnection}
               onRunHealthCheck={() => void handleRunLiveHealthCheck()}

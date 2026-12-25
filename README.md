@@ -26,8 +26,9 @@ npm run check
    - `TOKEN_ENCRYPTION_KEY` (**required**): strong random secret for encrypting OAuth session cookies. Without it every platform login is refused in production
    - Optional OAuth credentials per platform:
      - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` (YouTube Data + Analytics API)
-     - `INSTAGRAM_APP_ID` & `INSTAGRAM_APP_SECRET` (Instagram Graph API)
+     - `INSTAGRAM_APP_ID` & `INSTAGRAM_APP_SECRET` (Instagram API with Instagram Login; use the Instagram app ID, not the Meta app ID)
      - `TIKTOK_CLIENT_KEY` & `TIKTOK_CLIENT_SECRET` (TikTok Display API v2)
+   - Optional: `YOUTUBE_API_KEY` (reads public YouTube comments)
    - Optional: `META_GRAPH_VERSION` (defaults to `v25.0`)
    - Optional AI (when enabled): `GEMINI_API_KEY` & `GEMINI_MODEL` (defaults to `gemini-2.5-flash`)
 4. Trigger **Deploy / Redeploy**.

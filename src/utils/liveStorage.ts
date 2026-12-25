@@ -79,23 +79,6 @@ export function savePersistedLiveSnapshot(
   }
 }
 
-export function clearPersistedPlatformData(
-  uid: string | null | undefined,
-  platform: string
-): void {
-  const existing = loadPersistedLiveSnapshot(uid);
-  if (!existing) return;
-  savePersistedLiveSnapshot(
-    {
-      ...existing,
-      accounts: existing.accounts.filter((a) => a.platform !== platform),
-      items: existing.items.filter((i) => i.platform !== platform),
-      comments: existing.comments.filter((c) => c.platform !== platform),
-    },
-    uid
-  );
-}
-
 export function isSnapshotStale(
   lastSyncedAtIso: string | null,
   intervalMinutes = 15

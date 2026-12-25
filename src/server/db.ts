@@ -2,7 +2,7 @@ import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 
 /**
  * Every statement may run more than once: several server instances can start together.
- * Deleting an account removes its content, comments, and history with it.
+ * Nothing here is ever deleted, and the foreign keys refuse to drop an account that has data.
  */
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS live_accounts (
@@ -25,7 +25,7 @@ const SCHEMA = [
     removed_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (platform, content_id),
-    FOREIGN KEY (platform, account_id) REFERENCES live_accounts ON DELETE CASCADE
+    FOREIGN KEY (platform, account_id) REFERENCES live_accounts
   )`,
   `CREATE INDEX IF NOT EXISTS live_content_account ON live_content (platform, account_id)`,
   `CREATE TABLE IF NOT EXISTS live_comments (
@@ -35,7 +35,7 @@ const SCHEMA = [
     comment JSONB NOT NULL,
     published_at TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (platform, comment_id),
-    FOREIGN KEY (platform, account_id) REFERENCES live_accounts ON DELETE CASCADE
+    FOREIGN KEY (platform, account_id) REFERENCES live_accounts
   )`,
   `CREATE INDEX IF NOT EXISTS live_comments_account ON live_comments (platform, account_id)`,
   `CREATE TABLE IF NOT EXISTS live_content_daily (
@@ -49,7 +49,7 @@ const SCHEMA = [
     saves INTEGER,
     reach INTEGER,
     PRIMARY KEY (platform, content_id, day),
-    FOREIGN KEY (platform, content_id) REFERENCES live_content ON DELETE CASCADE
+    FOREIGN KEY (platform, content_id) REFERENCES live_content
   )`,
   `CREATE TABLE IF NOT EXISTS live_account_daily (
     platform TEXT NOT NULL,
@@ -57,7 +57,7 @@ const SCHEMA = [
     day DATE NOT NULL,
     followers INTEGER NOT NULL,
     PRIMARY KEY (platform, account_id, day),
-    FOREIGN KEY (platform, account_id) REFERENCES live_accounts ON DELETE CASCADE
+    FOREIGN KEY (platform, account_id) REFERENCES live_accounts
   )`,
   `CREATE TABLE IF NOT EXISTS live_sync_logs (
     id TEXT PRIMARY KEY,

@@ -6,7 +6,6 @@ import {
   Link2,
   RefreshCw,
   ShieldCheck,
-  Trash2,
   Unplug,
   Upload,
 } from 'lucide-react';
@@ -46,7 +45,6 @@ interface SocialAccountsViewProps {
     handle?: string;
     followers?: number;
   }) => void;
-  onClearPlatformCache?: (platform: Platform) => void;
   onToggleDemoConnection: (platform: Platform) => void;
   onRunHealthCheck: () => void;
   onConnectPlatform: (platform: Platform) => void;
@@ -72,7 +70,6 @@ export function SocialAccountsView({
   onSyncNow,
   onSyncPlatform,
   onImportStudioCsv,
-  onClearPlatformCache,
   onToggleDemoConnection,
   onRunHealthCheck,
   onConnectPlatform,
@@ -284,7 +281,7 @@ export function SocialAccountsView({
                   </button>
                 </div>
               ) : isConnected ? (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2">
                   <button
                     type="button"
                     disabled={connectingPlatform === acc.platform}
@@ -294,16 +291,6 @@ export function SocialAccountsView({
                     <Link2 className="w-3.5 h-3.5" />
                     <span>Link OAuth</span>
                   </button>
-                  {onClearPlatformCache && (
-                    <button
-                      type="button"
-                      onClick={() => onClearPlatformCache(acc.platform)}
-                      className="px-3 py-2 text-xs font-medium rounded-lg border border-[#0F2419]/15 text-[#0F2419] hover:bg-[#FAF7F2] transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Hapus data</span>
-                    </button>
-                  )}
                 </div>
               ) : (
                 <button

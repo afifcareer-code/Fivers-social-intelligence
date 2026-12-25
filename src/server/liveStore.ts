@@ -215,9 +215,9 @@ export async function loadTokens(
   return tokens;
 }
 
-/** Removes the account with everything stored for it. */
-export async function deleteAccount(workspaceId: string, platform: Platform): Promise<void> {
-  await query('DELETE FROM live_accounts WHERE workspace_id = $1 AND platform = $2', [
+/** Ends the login only. Content, comments, and history stay, and connecting again continues them. */
+export async function forgetToken(workspaceId: string, platform: Platform): Promise<void> {
+  await query('UPDATE live_accounts SET token = NULL WHERE workspace_id = $1 AND platform = $2', [
     workspaceId,
     platform,
   ]);
@@ -231,7 +231,6 @@ export async function saveLogs(workspaceId: string, logs: SyncLogEntry[]): Promi
      ON CONFLICT (id) DO NOTHING`,
     [workspaceId, JSON.stringify(logs.map((log) => ({ id: crypto.randomUUID(), log })))]
   );
-  await query(`DELETE FROM live_sync_logs WHERE created_at < now() - interval '30 days'`);
 }
 
 /** Accounts the hourly job should refresh, skipping those a browser synced moments ago. */

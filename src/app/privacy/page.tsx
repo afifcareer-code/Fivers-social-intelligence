@@ -45,8 +45,8 @@ const SECTIONS: Array<{ title: string; body: string[] }> = [
   {
     title: 'Menghapus data dan mencabut izin',
     body: [
-      'Klik "Disconnect" pada platform terkait untuk menghapus token, data, dan riwayat platform itu dari database dan browser Anda. Izin Google juga bisa dicabut di halaman keamanan Akun Google.',
-      'Untuk pertanyaan atau penghapusan data di Firebase, hubungi email dukungan yang tampil di layar izin Google.',
+      'Klik "Disconnect" pada platform terkait untuk menghapus token dan menghentikan pembaruan. Data yang sudah tersimpan tidak ikut terhapus. Izin Google juga bisa dicabut di halaman keamanan Akun Google.',
+      'Untuk pertanyaan atau permintaan penghapusan data yang tersimpan, hubungi email dukungan yang tampil di layar izin Google.',
     ],
   },
 ];

@@ -104,7 +104,6 @@ import {
 import { CSV_IMPORT_ENABLED } from './utils/features';
 import { platformLabel } from './utils/formatters';
 import {
-  clearPersistedPlatformData,
   formatSyncFreshness,
   isSnapshotStale,
   loadPersistedLiveSnapshot,
@@ -1014,16 +1013,6 @@ function UripTaniWorkspace() {
     }
   }
 
-  function handleClearPlatformCache(platform: Platform) {
-    setLiveSyncedAccounts((prev) => prev.filter((a) => a.platform !== platform));
-    setLiveContentItems((prev) => prev.filter((i) => i.platform !== platform));
-    setLiveComments((prev) => prev.filter((c) => c.platform !== platform));
-    clearPersistedPlatformData(authUser?.uid, platform);
-    setOauthFeedback(
-      `Data impor lokal ${platformLabel(platform)} telah dibersihkan dari Data Live.`
-    );
-  }
-
   async function handleConnectPlatform(platform: Platform) {
     if (connectingPlatform) return;
     setConnectingPlatform(platform);
@@ -1096,14 +1085,6 @@ function UripTaniWorkspace() {
   }
 
   async function handleDisconnectLivePlatform(platform: Platform) {
-    if (
-      liveDiagnostics?.databaseConfigured &&
-      !window.confirm(
-        `Putuskan ${platformLabel(platform)}? Data dan riwayat hariannya ikut dihapus dari database dan tidak bisa dikembalikan.`
-      )
-    ) {
-      return;
-    }
     setOauthFeedback(null);
     try {
       const res = await fetch(`/api/oauth/${platform}/disconnect`, {
@@ -1111,13 +1092,9 @@ function UripTaniWorkspace() {
         credentials: 'include',
       });
       if (!res.ok) throw new Error(`${platformLabel(platform)} belum bisa diputus. Coba lagi.`);
-      setViewGains((prev) => prev.filter((g) => g.platform !== platform));
-      setFollowerHistory((prev) => prev.filter((h) => h.platform !== platform));
-      setLiveSyncedAccounts((prev) => prev.filter((a) => a.platform !== platform));
-      setLiveContentItems((prev) => prev.filter((c) => c.platform !== platform));
-      setLiveComments((prev) => prev.filter((c) => c.platform !== platform));
-      clearPersistedPlatformData(authUser?.uid, platform);
-      setOauthFeedback(`${platformLabel(platform)} live OAuth session disconnected.`);
+      setOauthFeedback(
+        `${platformLabel(platform)} diputus. Data yang sudah masuk tetap tersimpan, hanya tidak diperbarui lagi.`
+      );
       await refreshLiveDiagnostics(false);
     } catch (err) {
       setOauthFeedback(
@@ -1677,7 +1654,6 @@ function UripTaniWorkspace() {
               onSyncNow={() => void handleSyncNow()}
               onSyncPlatform={(plat) => void handleSyncSinglePlatform(plat)}
               onImportStudioCsv={CSV_IMPORT_ENABLED ? handleImportStudioCsv : undefined}
-              onClearPlatformCache={handleClearPlatformCache}
               onToggleDemoConnection={handleToggleDemoConnection}
               onRunHealthCheck={() => void handleRunLiveHealthCheck()}
               onConnectPlatform={(plat) => void handleConnectPlatform(plat)}

@@ -9,8 +9,16 @@ import {
   computeEngagementRate,
 } from './analyticsEngine';
 
+/** Excel with Indonesian regional settings saves CSV with ";" instead of ",". */
+function detectDelimiter(text: string): string {
+  const headerLine = (text.split('\n')[0] ?? '').replace(/"[^"]*"/g, '');
+  const count = (d: string) => headerLine.split(d).length - 1;
+  return [',', ';', '\t'].reduce((best, d) => (count(d) > count(best) ? d : best), ',');
+}
+
 function parseCsvRows(csvText: string): string[][] {
   const cleaned = csvText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const delimiter = detectDelimiter(cleaned);
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let currentField = '';
@@ -31,7 +39,7 @@ function parseCsvRows(csvText: string): string[][] {
       }
     } else if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       currentRow.push(currentField.trim());
       currentField = '';
     } else if (ch === '\n') {
@@ -81,6 +89,26 @@ function parseFlexibleNumber(raw: string | number | null | undefined): number | 
   return Number.isFinite(num) ? num : null;
 }
 
+/** Whole-number metrics: "30.902" is thirty thousand in Indonesian exports, "1,2 rb" is 1200. */
+function parseCount(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const text = raw.trim().toLowerCase();
+  const local = text.match(/^(\d+(?:[.,]\d+)?)\s*(rb|ribu|jt|juta)$/);
+  if (local) {
+    const mult = local[2] === 'rb' || local[2] === 'ribu' ? 1_000 : 1_000_000;
+    return Math.round(Number(local[1].replace(',', '.')) * mult);
+  }
+  if (/^[+-]?\d{1,3}(\.\d{3})+$/.test(text)) return Number(text.replace(/\./g, ''));
+  return parseFlexibleNumber(text);
+}
+
+/** Percentages and hours: a single comma is a decimal comma, as in "54,5%". */
+function parseDecimal(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const text = raw.replace(/%/g, '').trim();
+  return parseFlexibleNumber(/^[+-]?\d+,\d+$/.test(text) ? text.replace(',', '.') : text);
+}
+
 function parseDurationToSeconds(raw: string | number | null | undefined): number | null {
   if (raw === null || raw === undefined) return null;
   if (typeof raw === 'number') return Number.isFinite(raw) ? Math.round(raw) : null;
@@ -102,9 +130,24 @@ function parseDurationToSeconds(raw: string | number | null | undefined): number
 
 function parseFlexibleDateIso(raw: string | undefined, fallbackIso: string): string {
   if (!raw || !raw.trim()) return fallbackIso;
-  const trimmed = raw.trim();
-  const parsed = new Date(trimmed);
+  const trimmed = raw
+    .trim()
+    .replace(/\bmei\b/i, 'May')
+    .replace(/\b(agu|agt|agustus)\b/i, 'Aug')
+    .replace(/\b(okt|oktober)\b/i, 'Oct')
+    .replace(/\b(des|desember)\b/i, 'Dec')
+    .replace(/\bjanuari\b/i, 'Jan')
+    .replace(/\bfebruari\b/i, 'Feb')
+    .replace(/\bmaret\b/i, 'Mar')
+    .replace(/\bjuni\b/i, 'Jun')
+    .replace(/\bjuli\b/i, 'Jul');
+  const hasYear = /\d{4}/.test(trimmed);
+  const parsed = new Date(hasYear ? trimmed : `${trimmed} ${new Date().getFullYear()}`);
   if (!Number.isNaN(parsed.getTime())) {
+    // TikTok writes "December 14" without a year: use the latest one that is not in the future.
+    if (!hasYear && parsed.getTime() > Date.now() + 24 * 60 * 60 * 1000) {
+      parsed.setFullYear(parsed.getFullYear() - 1);
+    }
     return parsed.toISOString();
   }
   // Support DD/MM/YYYY or DD-MM-YYYY
@@ -117,6 +160,13 @@ function parseFlexibleDateIso(raw: string | undefined, fallbackIso: string): str
     }
   }
   return fallbackIso;
+}
+
+/** The first 32 bits of a TikTok video ID are its upload time in Unix seconds. */
+function tiktokDateFromId(id: string): string | null {
+  if (!/^\d{18,20}$/.test(id)) return null;
+  const ms = Number(BigInt(id) >> BigInt(32)) * 1000;
+  return ms > Date.UTC(2016, 0, 1) && ms <= Date.now() ? new Date(ms).toISOString() : null;
 }
 
 function extractPlatformContentIdFromUrl(url: string, fallbackIdx: number): string {
@@ -241,6 +291,8 @@ export function parseStudioAnalyticsCsv(
     // Partial header match for localized exports
     const keys = Object.keys(rec);
     for (const alias of aliases) {
+      // Short aliases match by accident: "id" is inside "video title".
+      if (alias.length < 4) continue;
       const foundKey = keys.find((k) => k.includes(alias));
       if (foundKey && rec[foundKey] !== '') {
         return rec[foundKey];
@@ -268,15 +320,19 @@ export function parseStudioAnalyticsCsv(
         'tautan',
       ]) || '';
 
-    const rawId =
-      pick(rec, [
-        'content',
-        'video id',
-        'post id',
-        'id',
-        'platformcontentid',
-        'media id',
-      ]) || extractPlatformContentIdFromUrl(url, idx);
+    const idFromUrl = extractPlatformContentIdFromUrl(url, idx);
+    const rawId = !idFromUrl.startsWith('import_')
+      ? idFromUrl
+      : pick(rec, [
+          'content',
+          'konten',
+          'video id',
+          'post id',
+          'id postingan',
+          'id',
+          'platformcontentid',
+          'media id',
+        ]) || idFromUrl;
 
     const caption =
       pick(rec, [
@@ -308,10 +364,14 @@ export function parseStudioAnalyticsCsv(
       'timestamp',
       'tanggal',
       'waktu publikasi',
+      'waktu penerbitan',
+      'waktu posting',
     ]);
-    const publishedAt = parseFlexibleDateIso(publishedRaw, nowIso);
+    const publishedAt =
+      (options.platform === 'tiktok' ? tiktokDateFromId(rawId) : null) ??
+      parseFlexibleDateIso(publishedRaw, nowIso);
 
-    const views = parseFlexibleNumber(
+    const views = parseCount(
       pick(rec, [
         'total views',
         'views',
@@ -321,29 +381,29 @@ export function parseStudioAnalyticsCsv(
         'tayangan',
       ])
     );
-    const likes = parseFlexibleNumber(
+    const likes = parseCount(
       pick(rec, ['total likes', 'likes', 'like count', 'suka'])
     );
-    const comments = parseFlexibleNumber(
+    const comments = parseCount(
       pick(rec, ['total comments', 'comments', 'comment count', 'komentar'])
     );
-    const shares = parseFlexibleNumber(
+    const shares = parseCount(
       pick(rec, ['total shares', 'shares', 'share count', 'bagikan', 'dibagikan'])
     );
-    const saves = parseFlexibleNumber(
+    const saves = parseCount(
       pick(rec, ['saves', 'saved', 'favorites', 'total saves', 'disimpan', 'simpan'])
     );
-    const reach = parseFlexibleNumber(
+    const reach = parseCount(
       pick(rec, ['reach', 'accounts reached', 'unique viewers', 'jangkauan'])
     );
-    const impressions = parseFlexibleNumber(
+    const impressions = parseCount(
       pick(rec, ['impressions', 'tayangan impresi'])
     );
     const duration = parseDurationToSeconds(
       pick(rec, ['duration', 'video duration', 'durasi', 'length'])
     );
 
-    const watchTimeHours = parseFlexibleNumber(
+    const watchTimeHours = parseDecimal(
       pick(rec, ['watch time (hours)', 'waktu tonton (jam)'])
     );
     const watchTimeDirectSec = parseFlexibleNumber(
@@ -365,7 +425,7 @@ export function parseStudioAnalyticsCsv(
       ])
     );
 
-    const retentionRate = parseFlexibleNumber(
+    const retentionRate = parseDecimal(
       pick(rec, [
         'average percentage viewed (%)',
         'average percentage viewed',
@@ -377,9 +437,10 @@ export function parseStudioAnalyticsCsv(
       ])
     );
 
-    const followerChange = parseFlexibleNumber(
+    const followerChange = parseCount(
       pick(rec, [
         'subscribers',
+        'subscriber',
         'new followers',
         'follows',
         'follower change',
@@ -408,7 +469,7 @@ export function parseStudioAnalyticsCsv(
       options.platform === 'instagram'
         ? 'Reels'
         : options.platform === 'youtube'
-          ? duration !== null && duration > 60
+          ? duration !== null && duration > 180
             ? 'Long Video'
             : 'YouTube Shorts'
           : 'Short Video';
@@ -613,6 +674,8 @@ export function mergePlatformContentItems(
       ...incoming,
       id: `live_${platform}_${canonicalId}`,
       platformContentId: canonicalId,
+      // A CSV date can be missing or lack a time, so keep the date that is already there.
+      publishedAt: mode === 'csv_enrich' ? matched.publishedAt : incoming.publishedAt,
       thumbnailUrl: incoming.thumbnailUrl || matched.thumbnailUrl,
       url:
         incoming.url && !incoming.url.endsWith('.com')

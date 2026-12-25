@@ -100,7 +100,7 @@ export interface AnalystContextPayload {
   kpis: {
     totalViews: number;
     avgEngagementRate: number;
-    totalFollowerGrowth: number;
+    totalFollowerGrowth: number | null;
   };
   platformBreakdown: Array<{
     platform: string;

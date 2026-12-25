@@ -2,10 +2,21 @@ import type { OAuthConfigStatus } from '../connectors/base';
 import type { Platform } from '../types/uripTani';
 import {
   getOAuthCallbackUri,
+  isSessionKeyReady,
   isTokenExpired,
   isTokenExpiringSoon,
   type PlatformTokenBundle,
 } from './oauthHelpers';
+
+// v20.0 was retired by Meta on 24 Sep 2026. Override with META_GRAPH_VERSION when needed.
+export const META_GRAPH_VERSION =
+  process.env['META_GRAPH_VERSION']?.trim() || 'v25.0';
+
+/** Names of the variables that still have no value, including the shared session key. */
+export function getMissingEnvVars(names: string[]): string[] {
+  const missing = names.filter((name) => !process.env[name]?.trim());
+  return isSessionKeyReady() ? missing : [...missing, 'TOKEN_ENCRYPTION_KEY'];
+}
 
 export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
   const base = appUrl.replace(/\/+$/, '');
@@ -13,10 +24,8 @@ export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
   return [
     {
       platform: 'instagram',
-      configured: Boolean(
-        process.env['INSTAGRAM_APP_ID']?.trim() &&
-          process.env['INSTAGRAM_APP_SECRET']?.trim()
-      ),
+      configured:
+        getMissingEnvVars(['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET']).length === 0,
       requiredEnvVars: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
       requiredScopes: [
         'instagram_basic',
@@ -29,10 +38,8 @@ export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
     },
     {
       platform: 'tiktok',
-      configured: Boolean(
-        process.env['TIKTOK_CLIENT_KEY']?.trim() &&
-          process.env['TIKTOK_CLIENT_SECRET']?.trim()
-      ),
+      configured:
+        getMissingEnvVars(['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET']).length === 0,
       requiredEnvVars: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'],
       requiredScopes: [
         'user.info.basic',
@@ -43,10 +50,8 @@ export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
     },
     {
       platform: 'youtube',
-      configured: Boolean(
-        process.env['GOOGLE_CLIENT_ID']?.trim() &&
-          process.env['GOOGLE_CLIENT_SECRET']?.trim()
-      ),
+      configured:
+        getMissingEnvVars(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']).length === 0,
       requiredEnvVars: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
       requiredScopes: [
         'https://www.googleapis.com/auth/youtube.readonly',
@@ -64,6 +69,14 @@ export function buildOAuthAuthorizeUrl(
 ): { url: string } | { error: string; missingEnvVars: string[] } {
   const callbackUrl = getOAuthCallbackUri(platform, appUrl);
 
+  if (!isSessionKeyReady()) {
+    const cfg = getOAuthConfigStatuses(appUrl ?? '').find((c) => c.platform === platform);
+    return {
+      error: 'TOKEN_ENCRYPTION_KEY belum diisi di server, jadi sesi login tidak bisa disimpan.',
+      missingEnvVars: getMissingEnvVars(cfg?.requiredEnvVars ?? []),
+    };
+  }
+
   if (platform === 'instagram') {
     const clientId = process.env['INSTAGRAM_APP_ID']?.trim();
     if (!clientId || !process.env['INSTAGRAM_APP_SECRET']?.trim()) {
@@ -80,7 +93,7 @@ export function buildOAuthAuthorizeUrl(
       response_type: 'code',
       state,
     });
-    return { url: `https://www.facebook.com/v20.0/dialog/oauth?${params.toString()}` };
+    return { url: `https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth?${params.toString()}` };
   }
 
   if (platform === 'tiktok') {
@@ -133,7 +146,7 @@ async function exchangeMetaLongLivedToken(
       fb_exchange_token: shortLivedToken,
     });
     const resp = await fetch(
-      `https://graph.facebook.com/v20.0/oauth/access_token?${params.toString()}`,
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${params.toString()}`,
       { headers: { Accept: 'application/json' } }
     );
     const data = (await resp.json()) as {
@@ -243,7 +256,7 @@ export async function exchangeOAuthCode(
     code,
   });
   const resp = await fetch(
-    `https://graph.facebook.com/v20.0/oauth/access_token?${tokenParams.toString()}`,
+    `https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token?${tokenParams.toString()}`,
     { headers: { Accept: 'application/json' } }
   );
   const data = (await resp.json()) as {
@@ -258,8 +271,8 @@ export async function exchangeOAuthCode(
   const longLived = await exchangeMetaLongLivedToken(data.access_token, appId, appSecret);
   return {
     accessToken: longLived.accessToken,
-    // Meta Graph refreshes using the active long-lived token itself
-    refreshToken: longLived.accessToken,
+    // No refreshToken: Meta renews with the access token itself, and storing it twice
+    // would push the session cookie towards the 4 KB browser limit.
     expiresAt:
       longLived.expiresAt ??
       (data.expires_in ? Date.now() + data.expires_in * 1000 : undefined),
@@ -358,7 +371,6 @@ export async function refreshPlatformAccessToken(
   if (refreshed.accessToken && refreshed.expiresAt) {
     return {
       accessToken: refreshed.accessToken,
-      refreshToken: refreshed.accessToken,
       expiresAt: refreshed.expiresAt,
     };
   }

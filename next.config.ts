@@ -7,7 +7,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: '/(.*)',
+        // The OAuth callback is excluded: this header there would cut the popup off from its opener.
+        source: '/((?!api/oauth/).*)',
         headers: [
           {
             key: 'Cross-Origin-Opener-Policy',

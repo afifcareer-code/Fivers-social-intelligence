@@ -32,10 +32,11 @@ const PLATFORM_GUIDES: PlatformGuideSpec[] = [
       'https://www.googleapis.com/auth/yt-analytics.readonly',
     ],
     steps: [
-      'Option A (Fastest): Click "Sign in with Google (YouTube)" above to authorize your Google account directly via popup — no manual Client ID/Secret required.',
-      'Option B (Custom OAuth App): In Google Cloud Console, enable "YouTube Data API v3" and "YouTube Analytics API".',
-      'Create an OAuth 2.0 Client ID (Web application) and add the exact Callback URL below to Authorized redirect URIs.',
-      'Paste GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET into AI Studio Settings > Secrets, then click Connect YouTube.',
+      'Di Google Cloud Console, aktifkan "YouTube Data API v3" dan "YouTube Analytics API".',
+      'Buat OAuth Client ID (Web application), lalu tempel Callback URL di samping ke Authorized redirect URIs.',
+      'Ubah publishing status menjadi "In production". Selama masih "Testing", login putus setiap 7 hari.',
+      'Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET di Vercel, Redeploy, lalu klik Connect YouTube.',
+      'Alternatif: tombol "Sign in with Google (YouTube)" hanya bertahan sekitar 1 jam dan butuh domain ini di Firebase Authorized domains.',
     ],
     dataNotes:
       'Returns channel subscribers, video titles, views, likes, comment counts, and live comment threads. Saves metric stays N/A (not exposed by YouTube API).',
@@ -48,17 +49,17 @@ const PLATFORM_GUIDES: PlatformGuideSpec[] = [
     envVars: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'],
     scopes: ['user.info.basic', 'user.info.stats', 'video.list'],
     steps: [
-      'TikTok does not support Google Sign-In; create an app in TikTok for Developers (developers.tiktok.com).',
-      'Add the "Login Kit" and "Display API" products to your app and request scopes: user.info.basic, user.info.stats, video.list.',
-      'Register the exact Callback URL below under Login Kit > Redirect URI (both dev preview and shared URL if publishing).',
-      'Add TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET in AI Studio Settings > Secrets, then click Connect TikTok.',
+      'Buat aplikasi di developers.tiktok.com, lalu buat Sandbox di dalamnya. Sandbox tidak perlu menunggu review.',
+      'Di Sandbox, tambahkan produk Login Kit dan scope: user.info.basic, user.info.stats, video.list.',
+      'Tempel Callback URL di samping ke Login Kit > Redirect URI, lalu tambahkan @urip.tani sebagai Target user.',
+      'Isi TIKTOK_CLIENT_KEY dan TIKTOK_CLIENT_SECRET (yang dari Sandbox) di Vercel, Redeploy, lalu klik Connect TikTok.',
     ],
     dataNotes:
       'Returns profile follower count, video list, views, likes, comments count, and shares. Unique reach, saves, and comment text threads are unavailable via Display API.',
   },
   {
     platform: 'instagram',
-    title: 'Instagram Graph API v20.0',
+    title: 'Instagram Graph API',
     handle: '@urip.tani',
     portalName: 'Meta App Dashboard',
     envVars: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
@@ -70,10 +71,10 @@ const PLATFORM_GUIDES: PlatformGuideSpec[] = [
       'pages_read_engagement',
     ],
     steps: [
-      'Ensure @urip.tani is an Instagram Professional (Creator or Business) account linked to a Facebook Page.',
-      'In Meta for Developers (developers.facebook.com), create a Business App and add "Facebook Login for Business" + Instagram Graph API.',
-      'Add the exact Callback URL below into Valid OAuth Redirect URIs.',
-      'Add INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET in AI Studio Settings > Secrets, then click Connect Instagram.',
+      'Pastikan @urip.tani adalah akun Professional (Creator atau Business) dan terhubung ke Facebook Page.',
+      'Di developers.facebook.com, buat aplikasi dengan Facebook Login dan Instagram Graph API, memakai akun Facebook admin Page itu.',
+      'Tempel Callback URL di samping ke Valid OAuth Redirect URIs.',
+      'Isi INSTAGRAM_APP_ID dan INSTAGRAM_APP_SECRET (App ID dan App Secret aplikasi Meta) di Vercel, Redeploy, lalu klik Connect Instagram.',
     ],
     dataNotes:
       'Returns followers, Reels/media insights (reach, views, likes, comments, saves, shares), and media comments. Retention curve stays N/A.',
@@ -119,7 +120,7 @@ export function ApiConnectionGuide({
             </h2>
           </div>
           <p className="text-xs text-[#4A5D52] leading-relaxed">
-            Untuk menghubungkan data asli ke mode <span className="font-semibold text-[#0F2419]">Data Live</span>: YouTube bisa langsung via <span className="font-semibold text-[#2D6A4F]">Sign in with Google</span> (tanpa setup manual Client ID), sedangkan TikTok &amp; Instagram wajib memakai kredensial developer resmi di <span className="font-mono-num">Settings &gt; Secrets</span>.
+            Untuk menghubungkan data asli ke mode <span className="font-semibold text-[#0F2419]">Data Live</span>: isi dulu <span className="font-mono-num">TOKEN_ENCRYPTION_KEY</span> (teks acak panjang), lalu kredensial tiap platform di <span className="font-semibold text-[#2D6A4F]">Vercel &gt; Settings &gt; Environment Variables</span>, dan Redeploy.
           </p>
         </div>
 
@@ -212,7 +213,7 @@ export function ApiConnectionGuide({
 
           <div className="space-y-1.5">
             <div className="font-semibold text-[#0F2419]">
-              Environment Variables (Settings &gt; Secrets)
+              Environment Variables (Vercel)
             </div>
             <div className="flex flex-wrap gap-1.5">
               {selectedGuide.envVars.map((envVar) => (

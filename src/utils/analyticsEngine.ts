@@ -9,6 +9,7 @@ import type {
   CrossPlatformGroup,
   DailyTrendPoint,
   EngagementFormula,
+  FollowerSnapshot,
   HookPerformanceRow,
   HookType,
   ParentPillar,
@@ -115,13 +116,54 @@ export function filterAndSortContent(
   });
 }
 
+const MAX_FOLLOWER_SNAPSHOTS_PER_PLATFORM = 400;
+
+/** Keeps one follower count per platform per day (WIB); a later sync the same day replaces it. */
+export function recordFollowerSnapshots(
+  history: FollowerSnapshot[],
+  accounts: Array<Pick<SocialAccount, 'platform' | 'followers'>>,
+  now: Date = new Date()
+): FollowerSnapshot[] {
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(now);
+  let next = history;
+  for (const { platform, followers } of accounts) {
+    if (!Number.isFinite(followers) || followers <= 0) continue;
+    const own = next
+      .filter((h) => h.platform === platform && h.date !== date)
+      .slice(-(MAX_FOLLOWER_SNAPSHOTS_PER_PLATFORM - 1));
+    next = [
+      ...next.filter((h) => h.platform !== platform),
+      ...own,
+      { date, platform, followers },
+    ];
+  }
+  return next;
+}
+
+/** Growth since the first recorded day, or null until two days have been recorded. */
+export function computeRecordedFollowerGrowth(
+  history: FollowerSnapshot[],
+  platform: Platform
+): { growth: number; since: string } | null {
+  const own = history
+    .filter((h) => h.platform === platform)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (own.length < 2) return null;
+  return {
+    growth: own[own.length - 1].followers - own[0].followers,
+    since: own[0].date,
+  };
+}
+
 export function computeDashboardKpis(
   items: ContentItem[],
-  accounts: SocialAccount[]
+  accounts: SocialAccount[],
+  followerHistory: FollowerSnapshot[] = []
 ): {
   totalViews: number;
   avgEngagementRate: number;
-  totalFollowerGrowth: number;
+  totalFollowerGrowth: number | null;
+  followerGrowthSince: string | null;
   publishedCount: number;
   bestContent: ContentItem | null;
   connectedPlatformCount: number;
@@ -137,10 +179,24 @@ export function computeDashboardKpis(
           ).toFixed(2)
         )
       : 0;
-  const totalFollowerGrowth = items.reduce(
-    (sum, item) => sum + (item.followerChange ?? 0),
-    0
-  );
+  // Recorded account totals win; per-post attribution fills in where there is no history yet.
+  let totalFollowerGrowth: number | null = null;
+  let followerGrowthSince: string | null = null;
+  for (const account of accounts) {
+    if (account.status !== 'connected') continue;
+    const recorded = computeRecordedFollowerGrowth(followerHistory, account.platform);
+    if (recorded) {
+      totalFollowerGrowth = (totalFollowerGrowth ?? 0) + recorded.growth;
+      if (!followerGrowthSince || recorded.since < followerGrowthSince) {
+        followerGrowthSince = recorded.since;
+      }
+      continue;
+    }
+    for (const item of items) {
+      if (item.platform !== account.platform || item.followerChange === null) continue;
+      totalFollowerGrowth = (totalFollowerGrowth ?? 0) + item.followerChange;
+    }
+  }
   const sortedByViews = [...items].sort(
     (a, b) => (b.views ?? 0) - (a.views ?? 0)
   );
@@ -152,6 +208,7 @@ export function computeDashboardKpis(
     totalViews,
     avgEngagementRate,
     totalFollowerGrowth,
+    followerGrowthSince,
     publishedCount: items.length,
     bestContent: sortedByViews[0] ?? null,
     connectedPlatformCount,
@@ -357,16 +414,20 @@ export function computeContentDNA(items: ContentItem[]): ContentDNASummary {
 
   const topCount = Math.max(1, Math.ceil(ranked.length * 0.3));
   const topQuartile = ranked.slice(0, topCount);
+  // Tone, format, CTA and subject are placeholders until the AI has analyzed a post,
+  // and the duration category is a placeholder when the platform gives no duration.
+  const aiAnalyzed = topQuartile.filter((i) => i.analyzed);
+  const withDuration = topQuartile.filter((i) => i.duration !== null);
 
   return {
     hook: topModeValue(topQuartile.map((i) => i.analysis!.hookType)),
-    duration: topModeValue(topQuartile.map((i) => i.analysis!.durationCategory)),
-    tone: topModeValue(topQuartile.map((i) => i.analysis!.tone)),
-    format: topModeValue(topQuartile.map((i) => i.analysis!.visualStyle)),
+    duration: topModeValue(withDuration.map((i) => i.analysis!.durationCategory)),
+    tone: topModeValue(aiAnalyzed.map((i) => i.analysis!.tone)),
+    format: topModeValue(aiAnalyzed.map((i) => i.analysis!.visualStyle)),
     mainSubjects: topModeValue(
-      topQuartile.map((i) => i.analysis!.visual.mainSubject)
+      aiAnalyzed.map((i) => i.analysis!.visual.mainSubject)
     ),
-    cta: topModeValue(topQuartile.map((i) => i.analysis!.cta)),
+    cta: topModeValue(aiAnalyzed.map((i) => i.analysis!.cta)),
     bestTopic: topModeValue(topQuartile.map((i) => i.analysis!.topic)),
     sampleSize: analyzed.length,
     topQuartileCount: topCount,
@@ -424,10 +485,10 @@ export function detectUnderperformingContent(
       if (item.duration !== null && item.duration > 48) {
         factors.push(`Possible contributing factor: Longer pacing (${item.duration}s) compared to UripTani's high-performing 15-30s format`);
       }
-      if (item.analysis?.cta === 'None') {
+      if (item.analyzed && item.analysis?.cta === 'None') {
         factors.push('Possible contributing factor: No explicit question or comment prompt to stimulate discussion');
       }
-      if (item.analysis?.visual.onScreenText === null) {
+      if (item.analyzed && item.analysis?.visual.onScreenText === null) {
         factors.push('Possible contributing factor: Missing opening on-screen context text for silent mobile viewers');
       }
       if (factors.length === 0) {

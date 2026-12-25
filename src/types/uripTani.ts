@@ -293,6 +293,12 @@ export interface DailyTrendPoint {
   totalViews: number;
 }
 
+export interface FollowerSnapshot {
+  date: string; // YYYY-MM-DD, WIB
+  platform: Platform;
+  followers: number;
+}
+
 export interface PlatformComparisonMetric {
   platform: Platform;
   handle: string;

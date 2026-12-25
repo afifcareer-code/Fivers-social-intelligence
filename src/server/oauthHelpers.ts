@@ -56,6 +56,14 @@ export function hasExplicitEncryptionKey(): boolean {
   );
 }
 
+/**
+ * On serverless hosting every instance has its own memory, so without a fixed key
+ * the cookie written by /start cannot be read by /callback. Login would fail at random.
+ */
+export function isSessionKeyReady(): boolean {
+  return process.env['NODE_ENV'] !== 'production' || hasExplicitEncryptionKey();
+}
+
 function getEncryptionKey(): Buffer {
   const tokenSecret = process.env['TOKEN_ENCRYPTION_KEY']?.trim();
   const geminiKey = process.env['GEMINI_API_KEY']?.trim();
@@ -353,6 +361,14 @@ export function getStateCookieOptions(req?: Request) {
   };
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export function renderOAuthCallbackHtml(
   success: boolean,
   platform: Platform,
@@ -367,8 +383,8 @@ export function renderOAuthCallbackHtml(
       };
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
   const statusText = success
-    ? `Connected ${platform} successfully. This window will close automatically.`
-    : `Failed to connect ${platform}. You can close this window and try again.`;
+    ? `${platform} berhasil terhubung. Jendela ini boleh ditutup.`
+    : `${platform} gagal terhubung: ${escapeHtml(errorMessage || 'Authentication failed')}`;
 
   return `<!doctype html>
 <html>
@@ -377,15 +393,21 @@ export function renderOAuthCallbackHtml(
     <script>
       (function () {
         var msg = ${safeJson};
-        if (window.opener) {
-          window.opener.postMessage(msg, window.location.origin);
-          window.close();
-        } else {
-          window.location.href = '/?oauth_callback=' + encodeURIComponent(${JSON.stringify(platform)});
+        // The provider's login page can cut window.opener, so also use a same-origin channel.
+        try {
+          var channel = new BroadcastChannel('uriptani_oauth');
+          channel.postMessage(msg);
+        } catch (e) {}
+        try {
+          if (window.opener) window.opener.postMessage(msg, window.location.origin);
+        } catch (e) {}
+        if (msg.type === 'OAUTH_AUTH_SUCCESS') {
+          setTimeout(function () { window.close(); }, 400);
         }
       })();
     </script>
     <p>${statusText}</p>
+    <p><a href="/" style="color: #2D6A4F;">Kembali ke dashboard</a></p>
   </body>
 </html>`;
 }

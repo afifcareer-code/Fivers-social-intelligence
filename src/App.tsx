@@ -77,6 +77,7 @@ import type {
   AudienceComment,
   ContentItem,
   DataMode,
+  FollowerSnapshot,
   LiveDiagnosticsReport,
   Platform,
   SocialAccount,
@@ -94,6 +95,7 @@ import {
   computePlatformComparison,
   computeViewsTrendSeries,
   detectUnderperformingContent,
+  recordFollowerSnapshots,
 } from './utils/analyticsEngine';
 import { platformLabel } from './utils/formatters';
 import {
@@ -214,6 +216,7 @@ function UripTaniWorkspace() {
   const [liveContentItems, setLiveContentItems] = useState<ContentItem[]>([]);
   const [liveComments, setLiveComments] = useState<AudienceComment[]>([]);
   const [liveSyncLogs, setLiveSyncLogs] = useState<SyncLogEntry[]>([]);
+  const [followerHistory, setFollowerHistory] = useState<FollowerSnapshot[]>([]);
   const [lastLiveSyncIso, setLastLiveSyncIso] = useState<string | null>(null);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState<boolean>(true);
   const [freshnessTick, setFreshnessTick] = useState(0);
@@ -256,6 +259,7 @@ function UripTaniWorkspace() {
       if (cached.items.length > 0) setLiveContentItems(cached.items);
       if (cached.comments.length > 0) setLiveComments(cached.comments);
       if (cached.syncLogs.length > 0) setLiveSyncLogs(cached.syncLogs);
+      if (cached.followerHistory.length > 0) setFollowerHistory(cached.followerHistory);
       if (cached.lastSyncedAtIso) setLastLiveSyncIso(cached.lastSyncedAtIso);
       setAutoSyncEnabled(cached.autoSyncEnabled);
       if (cached.preferredDataMode && cached.items.length > 0) {
@@ -278,6 +282,7 @@ function UripTaniWorkspace() {
         items: liveContentItems,
         comments: liveComments,
         syncLogs: liveSyncLogs,
+        followerHistory,
       },
       authUser?.uid
     );
@@ -290,6 +295,7 @@ function UripTaniWorkspace() {
     liveContentItems,
     liveComments,
     liveSyncLogs,
+    followerHistory,
     authUser?.uid,
   ]);
 
@@ -459,6 +465,7 @@ function UripTaniWorkspace() {
             const kept = prev.filter((a) => !fetchedPlatforms.has(a.platform));
             return [...kept, ...data.accounts!];
           });
+          setFollowerHistory((prev) => recordFollowerSnapshots(prev, data.accounts!));
         }
 
         if (Array.isArray(data.items) && fetchedPlatforms.size > 0) {
@@ -675,8 +682,13 @@ function UripTaniWorkspace() {
 
   // Derived Analytics Engine computations
   const kpis = useMemo(
-    () => computeDashboardKpis(activeContent, accounts),
-    [activeContent, accounts]
+    () =>
+      computeDashboardKpis(
+        activeContent,
+        accounts,
+        dataMode === 'live' ? followerHistory : []
+      ),
+    [activeContent, accounts, dataMode, followerHistory]
   );
   const platformComparison = useMemo(
     () => computePlatformComparison(activeContent, accounts),
@@ -838,6 +850,10 @@ function UripTaniWorkspace() {
       const platLog = result.logs?.find((l) => l.platform === platform);
       if (platLog?.status === 'error') {
         setOauthFeedback(`${platformLabel(platform)}: ${platLog.message}`);
+      } else if (!platLog) {
+        setOauthFeedback(
+          `${platformLabel(platform)} belum tersinkron: sesi login tidak ditemukan. Silakan hubungkan ulang.`
+        );
       } else {
         setOauthFeedback(
           `${platformLabel(platform)} berhasil disinkronkan (${platLog?.itemsSynced ?? 0} konten diperbarui).`
@@ -926,6 +942,12 @@ function UripTaniWorkspace() {
       syncedAt: parsed.accountPatch.lastSyncAt || 'Just now',
     };
     setLiveSyncLogs((prev) => [newLog, ...prev].slice(0, 30));
+    if (typeof params.followers === 'number' && params.followers > 0) {
+      const csvFollowers = Math.round(params.followers);
+      setFollowerHistory((prev) =>
+        recordFollowerSnapshots(prev, [{ platform: params.platform, followers: csvFollowers }])
+      );
+    }
     setLastLiveSyncIso(new Date().toISOString());
     setDataMode('live');
     setOauthFeedback(parsed.summaryMessage);
@@ -957,7 +979,13 @@ function UripTaniWorkspace() {
         );
         setDataMode('live');
         try {
-          await syncLivePlatforms([authedPlatform]);
+          const result = await syncLivePlatforms([authedPlatform]);
+          const log = result.logs?.find((l) => l.platform === authedPlatform);
+          setOauthFeedback(
+            log
+              ? `${platformLabel(authedPlatform)}: ${log.message}`
+              : `${platformLabel(authedPlatform)} sudah login, tapi datanya belum terambil. Klik "Sync Data".`
+          );
         } catch (err) {
           setOauthFeedback(
             err instanceof Error ? err.message : 'Connected, but initial live sync failed.'
@@ -1036,7 +1064,12 @@ function UripTaniWorkspace() {
     try {
       if (dataMode === 'live') {
         const result = await syncLivePlatforms();
-        if ((result.accounts?.length ?? 0) === 0) {
+        const failed = (result.logs ?? []).filter((l) => l.status === 'error');
+        if (failed.length > 0) {
+          setOauthFeedback(
+            failed.map((l) => `${platformLabel(l.platform)}: ${l.message}`).join(' · ')
+          );
+        } else if ((result.accounts?.length ?? 0) === 0) {
           setOauthFeedback(
             liveContentItems.length > 0
               ? 'Tidak ada sesi OAuth aktif untuk ditarik otomatis. Data CSV Studio Anda tetap aktif, atau hubungkan OAuth untuk auto-sync langsung.'

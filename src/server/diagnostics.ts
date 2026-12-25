@@ -11,7 +11,7 @@ import {
   isTokenExpired,
   readSessionFromCookie,
 } from './oauthHelpers';
-import { getOAuthConfigStatuses } from './oauthRegistry';
+import { getMissingEnvVars, getOAuthConfigStatuses } from './oauthRegistry';
 
 const EXPECTED_HANDLES: Record<Platform, string> = {
   tiktok: '@urip.tani',
@@ -42,11 +42,13 @@ export function buildDiagnosticsReport(
       const connector = getConnector(platform);
       const envConfigured = cfg.configured;
       const hasToken = Boolean(tokenBundle?.accessToken);
-      const hasRefreshToken = Boolean(
-        tokenBundle?.refreshToken &&
-          (platform === 'instagram' ? cfg.configured : cfg.configured)
-      );
       const expired = hasToken ? isTokenExpired(tokenBundle) : false;
+      // Meta renews with the access token itself, which only works before it expires.
+      const hasRefreshToken =
+        cfg.configured &&
+        (platform === 'instagram'
+          ? hasToken && !expired
+          : Boolean(tokenBundle?.refreshToken));
       const effectivelyExpired = expired && !hasRefreshToken;
       const oauthConnected = hasToken && !effectivelyExpired;
 
@@ -73,7 +75,7 @@ export function buildDiagnosticsReport(
         platform,
         expectedHandle: EXPECTED_HANDLES[platform],
         envConfigured,
-        missingEnvVars: envConfigured ? [] : cfg.requiredEnvVars,
+        missingEnvVars: getMissingEnvVars(cfg.requiredEnvVars),
         oauthConnected,
         connectedHandle: tokenBundle?.connectedHandle ?? null,
         callbackUrl: getOAuthCallbackUri(platform, appUrl),

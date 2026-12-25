@@ -79,3 +79,41 @@ test('mergePlatformContentItems preserves other platforms and enriches OAuth rec
   assert.equal(groups.length, 1);
   assert.equal(groups[0].items.length, 2);
 });
+
+test('TikTok CSV: id comes from the link, date from the id, and dotted thousands are not decimals', () => {
+  const id = '7584000000000000000';
+  const [item] = parseStudioAnalyticsCsv(
+    `Video title,Video link,Post time,Total likes,Total views\n"50 ayam sehari dapat berapa telur?",https://www.tiktok.com/@urip.tani/video/${id},December 14,900,30.902`,
+    { platform: 'tiktok' }
+  ).importedItems;
+  assert.equal(item.platformContentId, id);
+  assert.equal(item.views, 30902);
+  assert.equal(
+    new Date(item.publishedAt).getTime(),
+    Number(BigInt(id) >> BigInt(32)) * 1000
+  );
+});
+
+test('CSV saved by Excel with Indonesian settings (semicolons, decimal comma, month names) is read', () => {
+  const [item] = parseStudioAnalyticsCsv(
+    'Konten;Judul video;Waktu publikasi video;Durasi;Penayangan;Retensi (%);Subscriber\nabc123XYZ_-;"Ayam, telur; dan pakan";20 Des 2025;95;12.400;54,5;18',
+    { platform: 'youtube' }
+  ).importedItems;
+  assert.equal(item.platformContentId, 'abc123XYZ_-');
+  assert.equal(item.title, 'Ayam, telur; dan pakan');
+  assert.equal(new Date(item.publishedAt).getFullYear(), 2025);
+  assert.equal(item.views, 12400);
+  assert.equal(item.retentionRate, 54.5);
+  assert.equal(item.followerChange, 18);
+  assert.equal(item.contentType, 'YouTube Shorts');
+});
+
+test('a date without a year never lands in the future', () => {
+  const [item] = parseStudioAnalyticsCsv(
+    'Title,Post time,Views\n"Panen telur",December 31,10',
+    { platform: 'instagram' }
+  ).importedItems;
+  const t = new Date(item.publishedAt).getTime();
+  assert.ok(t <= Date.now() + 2 * 86_400_000);
+  assert.ok(t > Date.now() - 370 * 86_400_000);
+});

@@ -3,12 +3,20 @@ import {
   SESSION_COOKIE_NAME,
   getSessionCookieOptions,
   isAllowedRequestOrigin,
+  isSessionKeyReady,
   upsertPlatformTokenInSession,
 } from '@/src/server/oauthHelpers';
 
 export async function POST(req: NextRequest) {
   if (!isAllowedRequestOrigin(req.headers.get('origin'), req)) {
     return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
+  }
+
+  if (!isSessionKeyReady()) {
+    return NextResponse.json(
+      { error: 'TOKEN_ENCRYPTION_KEY belum diisi di server, jadi sesi YouTube tidak bisa disimpan.' },
+      { status: 503 }
+    );
   }
 
   let body: { accessToken?: unknown } = {};

@@ -6,6 +6,7 @@ import type {
   SocialAccount,
 } from '../types/uripTani';
 import { assignCrossPlatformGroups, computeEngagementRate } from '../utils/analyticsEngine';
+import { META_GRAPH_VERSION } from './oauthRegistry';
 
 export function formatWibDateTime(date: Date): string {
   const formatter = new Intl.DateTimeFormat('en-GB', {
@@ -389,7 +390,8 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
       reach: null,
       views,
     });
-    const isShort = duration !== null && duration <= 60;
+    // YouTube counts vertical videos up to 3 minutes as Shorts, and this channel posts vertical.
+    const isShort = duration !== null && duration <= 180;
     const pillar = inferBasicPillar(`${title} ${desc}`);
     const hookType = inferBasicHookType(title);
 
@@ -578,19 +580,23 @@ interface TikTokVideoRaw {
   view_count?: number;
 }
 
+/** TikTok can answer HTTP 200 and still carry an error code in the body. */
+function isTikTokError(error: { code?: string } | undefined): boolean {
+  return Boolean(error?.code && error.code !== 'ok');
+}
+
 export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<LiveFetchResult> {
   const now = new Date();
   const nextSync = new Date(now.getTime() + 15 * 60 * 1000);
 
   const userResp = await fetch(
-    'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,username,follower_count,likes_count,video_count',
+    'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,follower_count,likes_count,video_count',
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
   const userJson = (await userResp.json()) as {
     data?: {
       user?: {
         open_id?: string;
-        username?: string;
         display_name?: string;
         avatar_url?: string;
         follower_count?: number;
@@ -601,12 +607,12 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
     error?: { code?: string; message?: string };
   };
 
-  if (!userResp.ok || !userJson.data?.user) {
+  if (!userResp.ok || !userJson.data?.user || isTikTokError(userJson.error)) {
     throw new Error(userJson.error?.message || `TikTok user.info API returned ${userResp.status}`);
   }
 
   const u = userJson.data.user;
-  const handle = u.username ? `@${u.username.replace(/^@/, '')}` : u.display_name || 'TikTok Account';
+  let handle = u.display_name || 'TikTok Account';
 
   const account: SocialAccount = {
     id: `live_tt_${u.open_id || 'me'}`,
@@ -661,7 +667,7 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
       error?: { code?: string; message?: string };
     };
 
-    if (!vidResp.ok) {
+    if (!vidResp.ok || isTikTokError(vidJson.error)) {
       if (page === 0) {
         throw new Error(vidJson.error?.message || `TikTok video.list API returned ${vidResp.status}`);
       }
@@ -674,6 +680,15 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
       break;
     }
     cursor = vidJson.data.cursor;
+  }
+
+  // "username" needs the extra user.info.profile scope, so read it from the video links instead.
+  const usernameFromLink = rawVideos
+    .map((v) => v.share_url?.match(/tiktok\.com\/(@[\w.]+)/)?.[1])
+    .find(Boolean);
+  if (usernameFromLink) {
+    handle = usernameFromLink;
+    account.handle = usernameFromLink;
   }
 
   const items: ContentItem[] = rawVideos.map((v) => {
@@ -804,7 +819,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
   const nextSync = new Date(now.getTime() + 15 * 60 * 1000);
 
   const pagesResp = await fetch(
-    `https://graph.facebook.com/v20.0/me/accounts?fields=instagram_business_account{id,username,name,profile_picture_url,followers_count,media_count}&access_token=${encodeURIComponent(accessToken)}`
+    `https://graph.facebook.com/${META_GRAPH_VERSION}/me/accounts?fields=instagram_business_account{id,username,name,profile_picture_url,followers_count,media_count}&access_token=${encodeURIComponent(accessToken)}`
   );
   const pagesJson = (await pagesResp.json()) as {
     data?: Array<{
@@ -850,12 +865,12 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
       supportsComments: true,
       supportsFollowerAttribution: false,
       notes:
-        'Live Instagram Graph API v20.0 connected (reach, views, likes, comments, saves, shares, & Reels average watch time).',
+        'Live Instagram Graph API connected (reach, views, likes, comments, saves, shares, & Reels average watch time).',
     },
   };
 
   const mediaResp = await fetch(
-    `https://graph.facebook.com/v20.0/${encodeURIComponent(ig.id)}/media?fields=id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=50&access_token=${encodeURIComponent(accessToken)}`
+    `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(ig.id)}/media?fields=id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=50&access_token=${encodeURIComponent(accessToken)}`
   );
   const mediaJson = (await mediaResp.json()) as {
     data?: Array<{
@@ -890,9 +905,14 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
 
     const isReelOrVideo =
       m.media_product_type === 'REELS' || m.media_type === 'VIDEO';
-    const primaryMetrics = isReelOrVideo
-      ? 'reach,saved,shares,views,ig_reels_avg_watch_time,ig_reels_video_view_total_time'
-      : 'reach,saved,shares,views';
+    // One unsupported metric rejects the whole request, so retry with fewer metrics.
+    const metricSets = [
+      ...(isReelOrVideo
+        ? ['reach,saved,shares,views,ig_reels_avg_watch_time,ig_reels_video_view_total_time']
+        : []),
+      'reach,saved,shares,views',
+      'reach,saved,shares',
+    ];
 
     const applyInsightsPayload = (
       data?: Array<{ name: string; values?: Array<{ value?: number }> }>
@@ -914,25 +934,16 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     };
 
     try {
-      const insResp = await fetch(
-        `https://graph.facebook.com/v20.0/${encodeURIComponent(m.id)}/insights?metric=${primaryMetrics}&access_token=${encodeURIComponent(accessToken)}`
-      );
-      if (insResp.ok) {
+      for (const metrics of metricSets) {
+        const insResp = await fetch(
+          `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(m.id)}/insights?metric=${metrics}&access_token=${encodeURIComponent(accessToken)}`
+        );
+        if (!insResp.ok) continue;
         const insJson = (await insResp.json()) as {
           data?: Array<{ name: string; values?: Array<{ value?: number }> }>;
         };
         applyInsightsPayload(insJson.data);
-      } else {
-        // Fallback for older media types where reel watch time or views metric is unsupported
-        const fallbackResp = await fetch(
-          `https://graph.facebook.com/v20.0/${encodeURIComponent(m.id)}/insights?metric=reach,saved,shares&access_token=${encodeURIComponent(accessToken)}`
-        );
-        if (fallbackResp.ok) {
-          const fbJson = (await fallbackResp.json()) as {
-            data?: Array<{ name: string; values?: Array<{ value?: number }> }>;
-          };
-          applyInsightsPayload(fbJson.data);
-        }
+        break;
       }
     } catch {
       // Insights metric unavailable for certain legacy media
@@ -1004,7 +1015,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
         structure: {
           hook: title,
           problem: null,
-          context: 'Fetched live from Instagram Graph API v20.0',
+          context: 'Fetched live from Instagram Graph API',
           explanation: caption.slice(0, 140) || 'First-party Instagram Graph metrics ingested.',
           demonstration: null,
           story: null,
@@ -1033,11 +1044,11 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
           speechPacing: 'Moderate',
           tone: 'Authentic',
         },
-        aiVerdict: 'Live first-party Instagram Graph API v20.0 record.',
+        aiVerdict: 'Live first-party Instagram Graph API record.',
         whatToRepeat: ['Monitor reach-based Engagement Rate and save ratio'],
         whatToImprove: ['Compare save-to-reach conversion across formats'],
         analysisVersion: 'live-metadata-v2',
-        model: 'instagram-graph-api-v20',
+        model: 'instagram-graph-api',
         analyzedAt: now.toISOString(),
       },
     };
@@ -1048,7 +1059,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     const perPost: AudienceComment[] = [];
     try {
       const cResp = await fetch(
-        `https://graph.facebook.com/v20.0/${encodeURIComponent(item.platformContentId)}/comments?fields=id,text,username,timestamp,like_count&limit=15&access_token=${encodeURIComponent(accessToken)}`
+        `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(item.platformContentId)}/comments?fields=id,text,username,timestamp,like_count&limit=15&access_token=${encodeURIComponent(accessToken)}`
       );
       if (!cResp.ok) return perPost;
       const cJson = (await cResp.json()) as {

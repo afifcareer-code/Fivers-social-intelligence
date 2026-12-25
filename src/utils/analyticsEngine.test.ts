@@ -10,6 +10,7 @@ import {
   computeHookPerformance,
   computePlatformComparison,
   detectUnderperformingContent,
+  recordFollowerSnapshots,
   filterAndSortContent,
 } from './analyticsEngine';
 import {
@@ -130,4 +131,31 @@ test('computeDashboardKpis and computePlatformComparison respect disconnected ac
   const comp = computePlatformComparison(DEMO_CONTENT_ITEMS, disconnectedAccounts);
   const yt = comp.find((c) => c.platform === 'youtube');
   assert.equal(yt?.connected, false);
+});
+
+test('follower growth is unknown on day one, then follows the recorded totals, including losses', () => {
+  const accounts = INITIAL_DEMO_ACCOUNTS.map((a) => ({ ...a, status: 'connected' as const }));
+  const tiktok = accounts.filter((a) => a.platform === 'tiktok');
+  const at = (day: string) => new Date(`${day}T05:00:00Z`);
+  const day = (h: Parameters<typeof recordFollowerSnapshots>[0], d: string, followers: number) =>
+    recordFollowerSnapshots(h, [{ platform: 'tiktok', followers }], at(d));
+
+  let history = day([], '2026-12-26', 1000);
+  history = day(history, '2026-12-26', 1005);
+  assert.equal(history.length, 1);
+  assert.equal(computeDashboardKpis([], tiktok, history).totalFollowerGrowth, null);
+
+  history = day(history, '2026-12-27', 990);
+  const kpis = computeDashboardKpis([], tiktok, history);
+  assert.equal(kpis.totalFollowerGrowth, -15);
+  assert.equal(kpis.followerGrowthSince, '2026-12-26');
+});
+
+test('Content DNA does not present placeholder values as findings', () => {
+  const raw = DEMO_CONTENT_ITEMS.map((i) => ({ ...i, analyzed: false, duration: null }));
+  const dna = computeContentDNA(raw);
+  assert.equal(dna.duration, 'Insufficient data');
+  assert.equal(dna.tone, 'Insufficient data');
+  assert.equal(dna.cta, 'Insufficient data');
+  assert.notEqual(dna.hook, 'Insufficient data');
 });

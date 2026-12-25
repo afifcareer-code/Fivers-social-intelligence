@@ -2,6 +2,7 @@ import type {
   AudienceComment,
   ContentItem,
   DataMode,
+  FollowerSnapshot,
   SocialAccount,
   SyncLogEntry,
 } from '../types/uripTani';
@@ -17,6 +18,7 @@ export interface PersistedLiveWorkspaceSnapshot {
   items: ContentItem[];
   comments: AudienceComment[];
   syncLogs: SyncLogEntry[];
+  followerHistory: FollowerSnapshot[];
 }
 
 const STORAGE_PREFIX = 'uriptani_live_analytics_v1';
@@ -53,6 +55,7 @@ export function loadPersistedLiveSnapshot(
       items: Array.isArray(parsed.items) ? parsed.items : [],
       comments: Array.isArray(parsed.comments) ? parsed.comments : [],
       syncLogs: Array.isArray(parsed.syncLogs) ? parsed.syncLogs : [],
+      followerHistory: Array.isArray(parsed.followerHistory) ? parsed.followerHistory : [],
     };
   } catch {
     return null;

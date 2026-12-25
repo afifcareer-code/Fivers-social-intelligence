@@ -40,7 +40,8 @@ interface OverviewViewProps {
   kpis: {
     totalViews: number;
     avgEngagementRate: number;
-    totalFollowerGrowth: number;
+    totalFollowerGrowth: number | null;
+    followerGrowthSince: string | null;
     publishedCount: number;
     bestContent: ContentItem | null;
     connectedPlatformCount: number;
@@ -128,16 +129,24 @@ export function OverviewView({
               </span>
             </div>
             <div className="text-2xl font-bold font-mono-num text-slate-900 tracking-tight">
-              <AnimatedMetricNumber
-                value={kpis.totalFollowerGrowth}
-                format="compact"
-                prefix="+"
-              />
+              {kpis.totalFollowerGrowth === null ? (
+                <span className="text-slate-400">–</span>
+              ) : (
+                <AnimatedMetricNumber
+                  value={kpis.totalFollowerGrowth}
+                  format="compact"
+                  prefix={kpis.totalFollowerGrowth > 0 ? '+' : ''}
+                />
+              )}
             </div>
             <div className="text-[11px] text-slate-500">
               {items.length === 0
                 ? 'Connect OAuth or CSV'
-                : 'Attributed across channels'}
+                : kpis.totalFollowerGrowth === null
+                  ? 'Mulai terhitung setelah sync di hari kedua'
+                  : kpis.followerGrowthSince
+                    ? `Sejak ${formatShortDate(kpis.followerGrowthSince)}`
+                    : 'Dari data per konten'}
             </div>
           </div>
 
@@ -227,9 +236,9 @@ export function OverviewView({
                   </span>{' '}
                   views &amp;{' '}
                   <span className="font-mono-num font-semibold text-[#34D399]">
-                    {questionHook.avgRetention ?? 'N/A'}%
+                    {questionHook.avgRetention === null ? 'N/A' : `${questionHook.avgRetention}%`}
                   </span>{' '}
-                  retention ({questionHook.sampleSize} posts), outperforming statement hooks at{' '}
+                  retention ({questionHook.sampleSize} posts), compared with statement hooks at{' '}
                   <span className="font-mono-num text-white">
                     {formatCompactNumber(statementHook.avgViews)}
                   </span>{' '}

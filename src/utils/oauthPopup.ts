@@ -4,6 +4,11 @@ export function isTrustedOAuthOrigin(origin: string): boolean {
   return origin === window.location.origin;
 }
 
+const OAUTH_CHANNEL = 'uriptani_oauth';
+const LATE_RESULT_WINDOW_MS = 10 * 60 * 1000;
+
+type OAuthResultMessage = { type?: string; platform?: Platform; error?: string } | null;
+
 export interface OAuthPopupCallbacks {
   onSuccess: (platform: Platform) => void;
   onError: (message: string) => void;
@@ -16,35 +21,58 @@ export async function launchPlatformOAuthPopup(
 ): Promise<() => void> {
   let popup: Window | null = null;
   let pollTimer: number | null = null;
+  let lateTimer: number | null = null;
   let cleaned = false;
+  let doneReported = false;
+  const channel =
+    typeof BroadcastChannel === 'function' ? new BroadcastChannel(OAUTH_CHANNEL) : null;
 
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
+  const stopPolling = () => {
     if (pollTimer !== null) {
       window.clearInterval(pollTimer);
       pollTimer = null;
     }
-    window.removeEventListener('message', handleMessage);
+  };
+
+  const reportDone = () => {
+    if (doneReported) return;
+    doneReported = true;
     callbacks.onDone();
   };
 
-  const handleMessage = (event: MessageEvent) => {
-    if (!isTrustedOAuthOrigin(event.origin)) return;
-    if (!popup || event.source !== popup) return;
-    const data = event.data as { type?: string; platform?: Platform; error?: string } | null;
-    if (!data?.type) return;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    stopPolling();
+    if (lateTimer !== null) window.clearTimeout(lateTimer);
+    window.removeEventListener('message', handleMessage);
+    channel?.close();
+    reportDone();
+  };
 
+  const handleResult = (data: OAuthResultMessage) => {
+    if (cleaned || !data?.type) return;
+    if (data.platform && data.platform !== platform) return;
     if (data.type === 'OAUTH_AUTH_SUCCESS') {
       cleanup();
-      callbacks.onSuccess(data.platform ?? platform);
+      callbacks.onSuccess(platform);
     } else if (data.type === 'OAUTH_AUTH_ERROR') {
       cleanup();
       callbacks.onError(data.error || `Failed to authenticate ${platform}.`);
     }
   };
 
+  const handleMessage = (event: MessageEvent) => {
+    if (!isTrustedOAuthOrigin(event.origin)) return;
+    if (!popup || event.source !== popup) return;
+    handleResult(event.data as OAuthResultMessage);
+  };
+
   window.addEventListener('message', handleMessage);
+  // Only same-origin pages can post here, so no extra origin check is needed.
+  if (channel) {
+    channel.onmessage = (event) => handleResult(event.data as OAuthResultMessage);
+  }
 
   try {
     const res = await fetch(`/api/oauth/${platform}/start`, {
@@ -77,8 +105,9 @@ export async function launchPlatformOAuthPopup(
 
     pollTimer = window.setInterval(async () => {
       if (!popup || !popup.closed) return;
-      cleanup();
-      // Re-check session status in case COOP severed window.opener
+      stopPolling();
+      // "closed" is also reported when the provider's page cuts the link to this window
+      // while the user is still logging in. So check once, then keep listening for a while.
       try {
         const statusRes = await fetch('/api/oauth/status', { credentials: 'include' });
         if (statusRes.ok) {
@@ -87,12 +116,16 @@ export async function launchPlatformOAuthPopup(
           };
           const match = statusData.platforms?.find((p) => p.platform === platform);
           if (match?.connected) {
-            callbacks.onSuccess(platform);
+            handleResult({ type: 'OAUTH_AUTH_SUCCESS', platform });
+            return;
           }
         }
       } catch {
         // Ignore transient status errors on manual popup close
       }
+      if (cleaned) return;
+      reportDone();
+      lateTimer = window.setTimeout(cleanup, LATE_RESULT_WINDOW_MS);
     }, 500);
   } catch (err) {
     cleanup();

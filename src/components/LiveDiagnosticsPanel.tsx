@@ -27,7 +27,7 @@ interface LiveDiagnosticsPanelProps {
   onConnectPlatform: (platform: Platform) => void;
   onConnectYouTubeWithGoogle?: () => void;
   onDisconnectPlatform: (platform: Platform) => void;
-  onSwitchToDemo: () => void;
+  onSwitchToDemo?: () => void;
   onOpenGuide?: () => void;
 }
 
@@ -46,7 +46,6 @@ export function LiveDiagnosticsPanel({
   onConnectPlatform,
   onConnectYouTubeWithGoogle,
   onDisconnectPlatform,
-  onSwitchToDemo,
   onOpenGuide,
 }: LiveDiagnosticsPanelProps) {
   const connectedCount =
@@ -55,26 +54,26 @@ export function LiveDiagnosticsPanel({
   return (
     <section
       aria-label="Live integration diagnostics"
-      className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-4"
+      className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Activity className="w-4 h-4" />
+            <span className="w-6 h-6 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <Activity className="w-3.5 h-3.5" />
             </span>
-            <h2 className="text-base font-bold font-display text-slate-900">
-              Live Platform Telemetry &amp; Sync ({connectedCount}/3 Active)
+            <h2 className="text-sm font-bold font-display text-slate-900">
+              Channel Telemetry ({connectedCount}/3 OAuth Active)
             </h2>
             {lastSyncedLabel && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 border border-slate-200 text-slate-700">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-100 border border-slate-200 text-slate-600">
                 <Clock className="w-3 h-3 text-emerald-600" />
                 <span>{lastSyncedLabel}</span>
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-500">
-            Tarik dan perbarui metrik performa konten langsung dari API resmi TikTok, Instagram, dan YouTube (atau perkaya lewat impor CSV Studio di menu Accounts).
+          <p className="text-[11.5px] text-slate-500">
+            Hubungkan OAuth resmi TikTok, Instagram, dan YouTube — atau unggah ekspor CSV Studio di menu Accounts.
           </p>
         </div>
 
@@ -83,41 +82,34 @@ export function LiveDiagnosticsPanel({
             <button
               type="button"
               onClick={onToggleAutoSync}
-              className={`px-3 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap ${
+              className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors whitespace-nowrap ${
                 autoSyncEnabled
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                   : 'bg-slate-50 border-slate-200 text-slate-600'
               }`}
             >
-              Auto-Sync 15m: {autoSyncEnabled ? 'ON' : 'OFF'}
+              Auto-Sync: {autoSyncEnabled ? 'ON (15m)' : 'OFF'}
             </button>
           )}
           <button
             type="button"
             disabled={checkingHealth}
             onClick={onRunHealthCheck}
-            className="px-3.5 py-2 bg-[#0B1120] text-white text-xs font-semibold rounded-xl hover:bg-[#10B981] hover:text-[#0B1120] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            className="px-3 py-1.5 bg-[#090E1A] text-white text-[11px] font-semibold rounded-lg hover:bg-emerald-500 hover:text-[#090E1A] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
-            <span>{checkingHealth ? 'Checking APIs...' : 'Check API Status'}</span>
+            <RefreshCw className={`w-3 h-3 ${checkingHealth ? 'animate-spin' : ''}`} />
+            <span>{checkingHealth ? 'Checking...' : 'Check API'}</span>
           </button>
           {onOpenGuide && (
             <button
               type="button"
               onClick={onOpenGuide}
-              className="px-3.5 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 text-slate-800 rounded-xl hover:bg-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 text-[11px] font-semibold bg-slate-50 border border-slate-200 text-slate-800 rounded-lg hover:bg-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Setup &amp; Import CSV</span>
+              <BookOpen className="w-3 h-3 text-emerald-600" />
+              <span>Import CSV</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={onSwitchToDemo}
-            className="px-3.5 py-2 text-xs font-medium border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 whitespace-nowrap"
-          >
-            View Data Demo
-          </button>
         </div>
       </div>
 

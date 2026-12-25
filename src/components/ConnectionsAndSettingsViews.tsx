@@ -151,20 +151,17 @@ export function SocialAccountsView({
         onConnectPlatform={onConnectPlatform}
         onConnectYouTubeWithGoogle={onConnectYouTubeWithGoogle}
         onDisconnectPlatform={onDisconnectPlatform}
-        onSwitchToDemo={() => onChangeDataMode('demo')}
       />
 
       {/* OAuth Connection Header */}
-      <section className="bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
+      <section className="studio-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold font-display text-[#0F2419]">
-              {dataMode === 'live' ? 'Live Connected Accounts' : 'Demo Snapshot Accounts'}
+            <h2 className="text-base font-bold font-display text-slate-900">
+              Connected Social Accounts
             </h2>
-            <p className="text-xs text-[#4A5D52] mt-0.5">
-              {dataMode === 'live'
-                ? 'Menampilkan akun nyata dari sesi OAuth dan/atau hasil impor resmi Studio CSV. Data tersimpan otomatis di workspace Anda.'
-                : 'Sedang melihat mode Data Demo. Gunakan kartu di atas atau tombol Data Live untuk menarik analitik akun asli.'}
+            <p className="text-xs text-slate-500 mt-0.5">
+              Menampilkan akun nyata dari sesi OAuth dan/atau hasil impor resmi Studio CSV. Data tersimpan otomatis di workspace Anda.
             </p>
           </div>
           <button
@@ -498,53 +495,28 @@ export function SettingsView({
 
   return (
     <div className="space-y-6">
-      <section className="bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
+      <section className="studio-card p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="text-base font-bold font-display text-[#0F2419]">
-              Data Mode &amp; Strict Isolation
+            <h2 className="text-base font-bold font-display text-slate-900">
+              Live Data Workspace
             </h2>
-            <p className="text-xs text-[#4A5D52] max-w-2xl">
-              Data Demo and Data Live are strictly isolated and never blended. Currently viewing{' '}
-              <span className="font-semibold text-[#0F2419]">
-                {dataMode === 'demo' ? 'DATA DEMO' : 'DATA LIVE'}
-              </span>
-              .
+            <p className="text-xs text-slate-500 max-w-2xl">
+              Workspace ini berjalan penuh pada data nyata dari koneksi OAuth resmi (TikTok, Instagram, YouTube) serta impor CSV Studio.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onChangeDataMode('demo')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg border ${
-                dataMode === 'demo'
-                  ? 'bg-[#0F2419] text-white border-[#0F2419]'
-                  : 'border-[#0F2419]/15 text-[#0F2419] hover:bg-[#FAF7F2]'
-              }`}
-            >
-              Use Data Demo
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeDataMode('live')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg border ${
-                dataMode === 'live'
-                  ? 'bg-[#2D6A4F] text-white border-[#2D6A4F]'
-                  : 'border-[#0F2419]/15 text-[#0F2419] hover:bg-[#FAF7F2]'
-              }`}
-            >
-              Use Data Live
-            </button>
-            <ShieldCheck className="w-5 h-5 text-[#2D6A4F] shrink-0 ml-1" />
-          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700">
+            <ShieldCheck className="w-4 h-4" />
+            <span>Live Only</span>
+          </span>
         </div>
 
-        <div className="pt-3 border-t border-[#0F2419]/8 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
           <div>
-            <div className="font-semibold text-[#0F2419]">
+            <div className="font-semibold text-slate-900">
               Cloud Workspace Persistence (Firestore)
             </div>
-            <div className="text-[#4A5D52]">
+            <div className="text-slate-500">
               {isSignedIn
                 ? `Signed in as ${userEmail}. Connected account metadata, sync logs, saved strategies, and analyst threads persist across sessions.`
                 : 'Sign in with Google to save connected account metadata, sync logs, and custom preferences to the cloud.'}

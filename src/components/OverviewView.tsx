@@ -205,9 +205,7 @@ export function OverviewView({
           <div className="lg:col-span-8 space-y-3">
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30">
               <Flame className="w-3.5 h-3.5" />
-              <span>
-                {dataMode === 'live' ? 'Live Analytics Pulse' : 'Executive Pulse (Demo)'}
-              </span>
+              <span>Executive Analytics Pulse</span>
               <span className="text-slate-400">·</span>
               <span className="text-slate-200 font-mono-num">
                 {items.length} posts indexed
@@ -220,7 +218,7 @@ export function OverviewView({
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
               {items.length === 0 ? (
-                'Data Demo is isolated from Data Live. Connect YouTube, Instagram, or TikTok above, or upload your official Studio CSV export in Accounts to populate real metrics immediately.'
+                'Connect YouTube, Instagram, or TikTok above via official OAuth, or upload your Studio CSV export in Accounts to populate real metrics immediately.'
               ) : questionHook && statementHook ? (
                 <>
                   Question hooks averaged{' '}
@@ -348,7 +346,7 @@ export function OverviewView({
           <div className="divide-y divide-slate-100">
             {topRanked.length === 0 ? (
               <div className="py-6 text-xs text-slate-500">
-                No synced posts yet. Connect a live account above or switch to Data Demo to inspect sample posts.
+                No synced posts yet. Connect a live account above or upload a Studio CSV export in Accounts.
               </div>
             ) : (
               topRanked.map((item, idx) => (

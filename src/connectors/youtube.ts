@@ -37,8 +37,8 @@ export class YouTubeConnector implements PlatformConnector {
       accountId,
       platform: 'youtube',
       handle: 'UripTani.Brebes',
-      displayName: 'UripTani Brebes',
-      followers: 29400,
+      displayName: 'YouTube Channel',
+      followers: 0,
       isLiveApi: false,
     };
   }
@@ -56,7 +56,7 @@ export class YouTubeConnector implements PlatformConnector {
   }
 
   async getAudienceMetrics(_accountId: string): Promise<{ followers: number; followerDelta30d: number | null }> {
-    return { followers: 29400, followerDelta30d: 1890 };
+    return { followers: 0, followerDelta30d: null };
   }
 
   async getHistoricalData(_accountId: string, _days: number): Promise<DailyTrendPoint[]> {

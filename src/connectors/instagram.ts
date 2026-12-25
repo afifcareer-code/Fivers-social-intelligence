@@ -37,8 +37,8 @@ export class InstagramConnector implements PlatformConnector {
       accountId,
       platform: 'instagram',
       handle: '@urip.tani',
-      displayName: 'UripTani',
-      followers: 42800,
+      displayName: 'Instagram Account',
+      followers: 0,
       isLiveApi: false,
     };
   }
@@ -56,7 +56,7 @@ export class InstagramConnector implements PlatformConnector {
   }
 
   async getAudienceMetrics(_accountId: string): Promise<{ followers: number; followerDelta30d: number | null }> {
-    return { followers: 42800, followerDelta30d: 3120 };
+    return { followers: 0, followerDelta30d: null };
   }
 
   async getHistoricalData(_accountId: string, _days: number): Promise<DailyTrendPoint[]> {

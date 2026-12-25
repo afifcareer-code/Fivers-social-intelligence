@@ -38,13 +38,6 @@ import {
   type NavRoute,
 } from './components/Sidebar';
 import { getConnector } from './connectors';
-import {
-  DEMO_COMMENTS,
-  DEMO_CONTENT_ITEMS,
-  INITIAL_DEMO_ACCOUNTS,
-  INITIAL_DEMO_STRATEGY,
-  INITIAL_DEMO_SYNC_LOGS,
-} from './data/demoDataset';
 import { connectYouTubeViaGoogleSignIn, formatFirebaseAuthError } from './lib/firebase';
 import type { AnalystContextPayload } from './server/geminiService';
 import type {
@@ -93,21 +86,11 @@ import {
 } from './utils/studioCsvImporter';
 import { COPY, getStoredLang, setStoredLang, type Lang } from './utils/i18n';
 
-const INITIAL_DEMO_ANALYST_MESSAGES: AnalystMessage[] = [
-  {
-    id: 'msg_welcome_demo',
-    role: 'assistant',
-    body: 'Halo! Saya UripTani AI Analyst (Data Demo). Tanya apa saja tentang performa TikTok @urip.tani, Instagram @urip.tani, atau YouTube UripTani.Brebes — saya akan menjawab langsung berdasarkan data konten dan komentar audiensmu.',
-    evidenceCount: DEMO_CONTENT_ITEMS.length,
-    timestamp: '21:30',
-  },
-];
-
 const INITIAL_LIVE_ANALYST_MESSAGES: AnalystMessage[] = [
   {
     id: 'msg_welcome_live',
     role: 'assistant',
-    body: 'Mode Data Live aktif. Hubungkan akun TikTok, Instagram, Threads, atau YouTube lalu sinkronkan agar seluruh metrik analitik terbarui.',
+    body: 'Hubungkan akun TikTok, Instagram, Threads, atau YouTube lalu sinkronkan agar seluruh metrik analitik terbarui langsung dari API resmi.',
     evidenceCount: 0,
     timestamp: 'Now',
   },
@@ -187,26 +170,15 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
     setStoredLang(next);
   }
 
-  const [dataMode, setDataMode] = useState<DataMode>('live');
+  const dataMode: DataMode = 'live';
+  const setDataMode = useCallback((_next: DataMode) => {
+    // Live-only workspace: dummy/demo mode is permanently disabled.
+  }, []);
   const [syncing, setSyncing] = useState(false);
   const [syncingPlatform, setSyncingPlatform] = useState<Platform | null>(null);
   const [selectedContent, setSelectedContent] = useState<ContentItem | null>(null);
 
-  // Isolated Demo Mode State
-  const [demoAccounts, setDemoAccounts] = useState<SocialAccount[]>(INITIAL_DEMO_ACCOUNTS);
-  const [demoContentItems, setDemoContentItems] = useState<ContentItem[]>(DEMO_CONTENT_ITEMS);
-  const [demoSyncLogs, setDemoSyncLogs] = useState<SyncLogEntry[]>(INITIAL_DEMO_SYNC_LOGS);
-  const [demoAnalystMessages, setDemoAnalystMessages] = useState<AnalystMessage[]>(
-    INITIAL_DEMO_ANALYST_MESSAGES
-  );
-  const [demoStrategySummary, setDemoStrategySummary] = useState(
-    'Generated from historical Content DNA (Question hook · 15-30s Farm POV), top Audience Wants (Harga pakan 23%, Modal awal 14%), and detected Content Gaps.'
-  );
-  const [demoStrategyPlan, setDemoStrategyPlan] = useState<StrategyDayRecommendation[]>(
-    INITIAL_DEMO_STRATEGY
-  );
-
-  // Isolated Live Mode State (persisted across reloads)
+  // Live API State (persisted in Postgres DB + browser cache)
   const [liveStorageHydrated, setLiveStorageHydrated] = useState(false);
   const [liveDiagnostics, setLiveDiagnostics] = useState<LiveDiagnosticsReport | null>(null);
   const [liveSyncedAccounts, setLiveSyncedAccounts] = useState<SocialAccount[]>([]);
@@ -284,9 +256,6 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
       if (cached.followerHistory.length > 0) setFollowerHistory(cached.followerHistory);
       if (cached.lastSyncedAtIso) setLastLiveSyncIso(cached.lastSyncedAtIso);
       setAutoSyncEnabled(cached.autoSyncEnabled);
-      if (cached.preferredDataMode && cached.items.length > 0) {
-        setDataMode(cached.preferredDataMode);
-      }
     }
     void (async () => {
       try {
@@ -525,18 +494,15 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
     return formatSyncFreshness(lastLiveSyncIso);
   }, [lastLiveSyncIso, freshnessTick]);
 
-  // Strict dataset selection by active tab — zero blending between Demo and Live
-  const accounts = dataMode === 'demo' ? demoAccounts : liveAccounts;
-  const contentItems = dataMode === 'demo' ? demoContentItems : liveContentItems;
-  const syncLogs = dataMode === 'demo' ? demoSyncLogs : liveSyncLogs;
-  const analystMessages =
-    dataMode === 'demo' ? demoAnalystMessages : liveAnalystMessages;
-  const strategySummary =
-    dataMode === 'demo' ? demoStrategySummary : liveStrategySummary;
-  const strategyPlan =
-    dataMode === 'demo' ? demoStrategyPlan : liveStrategyPlan;
+  // Strictly live API data — zero dummy/demo fallbacks
+  const accounts = liveAccounts;
+  const contentItems = liveContentItems;
+  const syncLogs = liveSyncLogs;
+  const analystMessages = liveAnalystMessages;
+  const strategySummary = liveStrategySummary;
+  const strategyPlan = liveStrategyPlan;
 
-  // Active platform filtering — never crashes if 1 or 2 platforms are disconnected
+  // Active platform filtering — never crashes if 1 or more platforms are disconnected
   const connectedPlatforms = useMemo(
     () =>
       new Set(
@@ -550,10 +516,10 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
     [contentItems, connectedPlatforms]
   );
 
-  const activeComments = useMemo(() => {
-    const source = dataMode === 'demo' ? DEMO_COMMENTS : liveComments;
-    return source.filter((c) => connectedPlatforms.has(c.platform));
-  }, [dataMode, liveComments, connectedPlatforms]);
+  const activeComments = useMemo(
+    () => liveComments.filter((c) => connectedPlatforms.has(c.platform)),
+    [liveComments, connectedPlatforms]
+  );
 
   // Derived Analytics Engine computations
   const kpis = useMemo(
@@ -942,54 +908,9 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
         }
         return;
       }
-
-      const platforms = demoAccounts
-        .filter((a) => a.status === 'connected')
-        .map((a) => a.platform);
-      const res = await fetch('/api/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ platforms }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Sync failed');
-      }
-
-      setDemoAccounts((prev) =>
-        prev.map((acc) => {
-          const match = (data.results ?? []).find(
-            (r: { platform: Platform }) => r.platform === acc.platform
-          );
-          if (!match) return acc;
-          return {
-            ...acc,
-            lastSyncAt: match.syncedAt,
-            nextSyncAt: match.nextSyncAt,
-          };
-        })
-      );
-
-      const newLogs: SyncLogEntry[] = (data.results ?? []).map(
-        (
-          r: { platform: Platform; status: 'synced'; message: string; syncedAt: string },
-          idx: number
-        ) => ({
-          id: `sync_${Date.now()}_${idx}`,
-          platform: r.platform,
-          status: r.status,
-          itemsSynced: demoContentItems.filter((c) => c.platform === r.platform).length,
-          message: r.message,
-          syncedAt: r.syncedAt,
-        })
-      );
-      setDemoSyncLogs((prev) => [...newLogs, ...prev].slice(0, 20));
     } catch (err) {
-      if (dataMode === 'live') {
-        setOauthFeedback(err instanceof Error ? err.message : 'Sync gagal. Coba lagi.');
-      }
-      const targetSetter = dataMode === 'live' ? setLiveSyncLogs : setDemoSyncLogs;
-      targetSetter((prev) => [
+      setOauthFeedback(err instanceof Error ? err.message : 'Sync gagal. Coba lagi.');
+      setLiveSyncLogs((prev) => [
         {
           id: `sync_err_${Date.now()}`,
           platform: 'tiktok',
@@ -1008,25 +929,15 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
     }
   }
 
-  function handleToggleDemoConnection(platform: Platform) {
-    setDemoAccounts((prev) =>
-      prev.map((acc) =>
-        acc.platform === platform
-          ? {
-              ...acc,
-              status: acc.status === 'connected' ? 'disconnected' : 'connected',
-            }
-          : acc
-      )
-    );
+  function handleToggleDemoConnection(_platform: Platform) {
+    // Live-only workspace: demo account toggling is disabled.
   }
 
   function handleUpdateContentAnalysis(
     itemId: string,
     patch: Partial<ContentItem>
   ) {
-    const setter = dataMode === 'live' ? setLiveContentItems : setDemoContentItems;
-    setter((prev) =>
+    setLiveContentItems((prev) =>
       prev.map((c) => (c.id === itemId ? { ...c, ...patch } : c))
     );
     setSelectedContent((prev) =>
@@ -1035,11 +946,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
   }
 
   function handleAddAnalystMessage(msg: AnalystMessage) {
-    if (dataMode === 'live') {
-      setLiveAnalystMessages((prev) => [...prev, msg]);
-    } else {
-      setDemoAnalystMessages((prev) => [...prev, msg]);
-    }
+    setLiveAnalystMessages((prev) => [...prev, msg]);
   }
 
   async function handleSaveStrategyToCloud(
@@ -1377,13 +1284,8 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               strategySummary={strategySummary}
               contextPayload={analystContextPayload}
               onUpdateStrategy={(summary, recs) => {
-                if (dataMode === 'live') {
-                  setLiveStrategySummary(summary);
-                  setLiveStrategyPlan(recs);
-                } else {
-                  setDemoStrategySummary(summary);
-                  setDemoStrategyPlan(recs);
-                }
+                setLiveStrategySummary(summary);
+                setLiveStrategyPlan(recs);
               }}
               onSaveToCloud={handleSaveStrategyToCloud}
               canSaveToCloud={Boolean(user)}

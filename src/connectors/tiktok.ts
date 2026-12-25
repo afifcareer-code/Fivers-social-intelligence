@@ -37,8 +37,8 @@ export class TikTokConnector implements PlatformConnector {
       accountId,
       platform: 'tiktok',
       handle: '@urip.tani',
-      displayName: 'UripTani',
-      followers: 118400,
+      displayName: 'TikTok Account',
+      followers: 0,
       isLiveApi: false,
     };
   }
@@ -56,7 +56,7 @@ export class TikTokConnector implements PlatformConnector {
   }
 
   async getAudienceMetrics(_accountId: string): Promise<{ followers: number; followerDelta30d: number | null }> {
-    return { followers: 118400, followerDelta30d: 9640 };
+    return { followers: 0, followerDelta30d: null };
   }
 
   async getHistoricalData(_accountId: string, _days: number): Promise<DailyTrendPoint[]> {

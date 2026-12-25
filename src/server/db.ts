@@ -5,6 +5,16 @@ import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
  * Nothing here is ever deleted, and the foreign keys refuse to drop an account that has data.
  */
 const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS app_users (
+    id UUID PRIMARY KEY,
+    google_sub TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL,
+    name TEXT NOT NULL,
+    picture TEXT NOT NULL DEFAULT '',
+    workspace_id UUID NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_login_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
   `CREATE TABLE IF NOT EXISTS live_accounts (
     platform TEXT NOT NULL,
     account_id TEXT NOT NULL,
@@ -59,6 +69,14 @@ const SCHEMA = [
     PRIMARY KEY (platform, account_id, day),
     FOREIGN KEY (platform, account_id) REFERENCES live_accounts
   )`,
+  `CREATE TABLE IF NOT EXISTS live_strategies (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL,
+    summary TEXT NOT NULL,
+    items JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS live_strategies_workspace ON live_strategies (workspace_id, created_at DESC)`,
   `CREATE TABLE IF NOT EXISTS live_sync_logs (
     id TEXT PRIMARY KEY,
     workspace_id UUID NOT NULL,

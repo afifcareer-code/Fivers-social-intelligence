@@ -1,18 +1,21 @@
 import crypto from 'node:crypto';
-import type { Platform } from '../types/uripTani';
+import type { Platform, SessionUser } from '../types/uripTani';
 
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_PENDING_STATES = 1000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
+/** What a pending redirect is for: connecting a platform, or signing in to the app itself. */
+export type OAuthPurpose = Platform | 'login';
+
 export interface PendingStateEntry {
-  platform: Platform;
+  platform: OAuthPurpose;
   nonceHash: string;
   expiresAt: number;
 }
 
 export interface EncryptedOAuthStatePayload {
-  platform: Platform;
+  platform: OAuthPurpose;
   stateHash: string;
   expiresAt: number;
 }
@@ -32,7 +35,8 @@ export interface PlatformTokenBundle {
 }
 
 export interface OAuthSessionStore {
-  /** Set once an account is stored in the database. */
+  /** Who is signed in. Always present when the app uses a database. */
+  user?: SessionUser;
   workspaceId?: string;
   tokens: Partial<Record<Platform, PlatformTokenBundle>>;
   expiresAt: number;
@@ -208,7 +212,7 @@ function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-export function createOAuthState(platform: Platform): { state: string; cookieValue: string } {
+export function createOAuthState(platform: OAuthPurpose): { state: string; cookieValue: string } {
   const now = Date.now();
   for (const [key, entry] of pendingStates.entries()) {
     if (entry.expiresAt <= now) pendingStates.delete(key);
@@ -239,7 +243,7 @@ export function createOAuthState(platform: Platform): { state: string; cookieVal
 }
 
 export function consumeOAuthState(
-  platform: Platform,
+  platform: OAuthPurpose,
   incomingState: string | undefined,
   stateCookieValue: string | undefined
 ): boolean {
@@ -275,6 +279,7 @@ export function readSessionFromCookie(cookieValue: string | undefined): OAuthSes
   if (!parsed || typeof parsed.expiresAt !== 'number') return null;
   if (parsed.expiresAt <= Date.now()) return null;
   return {
+    user: parsed.user,
     workspaceId: parsed.workspaceId,
     tokens: parsed.tokens ?? {},
     expiresAt: parsed.expiresAt,
@@ -298,6 +303,7 @@ export function upsertPlatformTokenInSession(
 ): { store: OAuthSessionStore; cookieValue: string } {
   const existing = readSessionFromCookie(existingCookieValue);
   const store = renewSession({
+    user: existing?.user,
     workspaceId: existing?.workspaceId,
     tokens: {
       ...(existing?.tokens ?? {}),
@@ -317,7 +323,11 @@ export function removePlatformTokenFromSession(
   const existing = readSessionFromCookie(existingCookieValue);
   const nextTokens = { ...(existing?.tokens ?? {}) };
   delete nextTokens[platform];
-  const store = renewSession({ workspaceId: existing?.workspaceId, tokens: nextTokens });
+  const store = renewSession({
+    user: existing?.user,
+    workspaceId: existing?.workspaceId,
+    tokens: nextTokens,
+  });
   return {
     store,
     cookieValue: serializeSessionCookie(store),

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readSession, rejectSignedOut } from '@/src/server/liveSession';
 import {
   STATE_COOKIE_NAME,
   createOAuthState,
@@ -18,6 +19,8 @@ export async function GET(
     return NextResponse.json({ error: 'Unsupported platform' }, { status: 400 });
   }
   const platform = rawPlatform;
+  const rejected = rejectSignedOut(readSession(req));
+  if (rejected) return rejected;
   const appUrl = getAppUrl(req);
 
   const { state, cookieValue } = createOAuthState(platform);

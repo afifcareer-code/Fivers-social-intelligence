@@ -10,7 +10,8 @@ const SECTIONS: Array<{ title: string; body: string[] }> = [
   {
     title: 'Data yang dibaca',
     body: [
-      'Setelah Anda memberi izin, aplikasi membaca data akun Anda sendiri dari YouTube, TikTok, Instagram, atau Threads: nama dan foto profil, jumlah pengikut, daftar konten, angka performa konten, dan komentar publik bila platformnya menyediakan.',
+      'Saat Anda masuk dengan Google, aplikasi menerima nama, email, dan foto profil Google Anda untuk mengenali akun Anda.',
+      'Setelah Anda menghubungkan akun sosial media, aplikasi membaca data akun Anda sendiri dari YouTube, TikTok, Instagram, atau Threads: nama dan foto profil, jumlah pengikut, daftar konten, angka performa konten, dan komentar publik bila platformnya menyediakan.',
       'Izin yang diminta hanya untuk membaca. Aplikasi tidak bisa mengunggah, mengubah, atau menghapus konten Anda.',
       'Pengecualian: Meta tidak menyediakan izin baca saja untuk komentar Instagram, sehingga layar izinnya menyebut pengelolaan komentar. Aplikasi ini hanya membaca komentar, tidak membalas atau menghapusnya.',
     ],
@@ -24,10 +25,9 @@ const SECTIONS: Array<{ title: string; body: string[] }> = [
   {
     title: 'Di mana data disimpan',
     body: [
-      'Data analitik, komentar, dan riwayat angka harian disimpan di database Neon di Singapura, dengan salinan di browser yang Anda pakai.',
+      'Profil Google Anda, data analitik, komentar, riwayat angka harian, dan strategi yang Anda simpan berada di database Neon di Singapura, dengan salinan di browser yang Anda pakai.',
       'Token akses platform disimpan terenkripsi di database yang sama, supaya server bisa memperbarui data tiap jam. Cookie browser hanya menyimpan sesi terenkripsi, paling lama 30 hari sejak kunjungan terakhir.',
-      'Siapa pun yang bisa login ke salah satu akun yang terhubung dapat membuka dashboard ini dari perangkat lain.',
-      'Bila Anda memakai "Sign In Cloud Sync", nama, email, ringkasan akun sosial, riwayat sinkronisasi, percakapan dengan AI Analyst, dan strategi yang Anda simpan juga tercatat di Google Firebase.',
+      'Dashboard dan data Anda hanya bisa dibuka dengan akun Google yang Anda pakai untuk masuk.',
     ],
   },
   {
@@ -45,7 +45,7 @@ const SECTIONS: Array<{ title: string; body: string[] }> = [
   {
     title: 'Menghapus data dan mencabut izin',
     body: [
-      'Klik "Disconnect" pada platform terkait untuk menghapus token dan menghentikan pembaruan. Data yang sudah tersimpan tidak ikut terhapus. Izin Google juga bisa dicabut di halaman keamanan Akun Google.',
+      'Klik "Disconnect" pada platform terkait untuk menghapus token dan menghentikan pembaruan. Data yang sudah tersimpan tidak ikut terhapus. Tombol "Sign Out" hanya mengeluarkan Anda dari browser itu. Izin Google juga bisa dicabut di halaman keamanan Akun Google.',
       'Untuk pertanyaan atau permintaan penghapusan data yang tersimpan, hubungi email dukungan yang tampil di layar izin Google.',
     ],
   },

@@ -32,9 +32,17 @@ export function loadPersistedLiveSnapshot(
 ): PersistedLiveWorkspaceSnapshot | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw =
-      window.localStorage.getItem(getStorageKey(uid)) ??
-      (uid ? window.localStorage.getItem(getStorageKey(null)) : null);
+    let raw = window.localStorage.getItem(getStorageKey(uid));
+    if (!raw && uid) {
+      // What this browser gathered before anyone signed in goes to the first person who does.
+      const guestKey = getStorageKey(null);
+      raw = window.localStorage.getItem(guestKey);
+      if (raw) {
+        // Removed first so the copy never needs twice the storage.
+        window.localStorage.removeItem(guestKey);
+        window.localStorage.setItem(getStorageKey(uid), raw);
+      }
+    }
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PersistedLiveWorkspaceSnapshot>;
     if (parsed.version !== 1) return null;

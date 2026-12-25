@@ -300,6 +300,14 @@ export interface FollowerSnapshot {
   followers: number;
 }
 
+/** The Google account someone signed in with. */
+export interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  picture: string;
+}
+
 /** Views gained on one day, for posts of one platform. */
 export interface ViewGainPoint {
   date: string; // YYYY-MM-DD, WIB

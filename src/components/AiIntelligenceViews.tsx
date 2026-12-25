@@ -420,7 +420,7 @@ export function StrategyGeneratorView({
     setStatusMessage(null);
     try {
       await onSaveToCloud(strategySummary, strategy);
-      setStatusMessage('Strategy saved to your UripTani workspace in Firestore.');
+      setStatusMessage('Strategi tersimpan di akunmu.');
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Failed to save strategy.'

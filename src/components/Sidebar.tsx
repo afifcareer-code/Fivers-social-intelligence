@@ -1,4 +1,3 @@
-import type { User } from 'firebase/auth';
 import {
   Activity,
   AlertTriangle,
@@ -11,7 +10,6 @@ import {
   Lightbulb,
   Link2,
   ListVideo,
-  LogIn,
   LogOut,
   MessageSquare,
   SearchCode,
@@ -22,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CREATOR_AVATAR_URL } from '../data/demoDataset';
+import type { SessionUser } from '../types/uripTani';
 
 export type NavRoute =
   | 'overview'
@@ -100,9 +99,7 @@ interface SidebarProps {
   onNavigate: (route: NavRoute) => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
-  authUser: User | null;
-  signingIn?: boolean;
-  onSignIn: () => void;
+  user: SessionUser | null;
   onSignOut: () => void;
 }
 
@@ -111,9 +108,7 @@ export function Sidebar({
   onNavigate,
   mobileOpen,
   onCloseMobile,
-  authUser,
-  signingIn = false,
-  onSignIn,
+  user,
   onSignOut,
 }: SidebarProps) {
   function navigateTo(route: NavRoute) {
@@ -371,22 +366,22 @@ export function Sidebar({
       <div className="p-2.5 border-t border-white/[0.07] bg-[#060A12] space-y-2 shrink-0">
         <div className="flex items-center gap-2">
           <img
-            src={CREATOR_AVATAR_URL}
-            alt="UripTani Creator"
+            src={user?.picture || CREATOR_AVATAR_URL}
+            alt=""
             referrerPolicy="no-referrer"
             className="w-7 h-7 rounded-md object-cover shrink-0 ring-1 ring-white/15 bg-slate-800"
           />
           <div className="min-w-0">
             <div className="text-[11.5px] leading-tight font-semibold text-white truncate">
-              {authUser ? authUser.displayName || 'UripTani Owner' : 'UripTani Brebes'}
+              {user?.name ?? 'UripTani Brebes'}
             </div>
             <div className="text-[10px] leading-tight text-slate-400 truncate">
-              {authUser ? authUser.email : 'Cloud sync ready'}
+              {user?.email ?? 'Data tersimpan di browser ini'}
             </div>
           </div>
         </div>
 
-        {authUser ? (
+        {user && (
           <button
             type="button"
             onClick={onSignOut}
@@ -394,16 +389,6 @@ export function Sidebar({
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={onSignIn}
-            className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-[#090E1A] bg-emerald-400 rounded-lg hover:bg-emerald-300 disabled:opacity-60 transition-colors"
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            <span>{signingIn ? 'Signing in...' : 'Sign In Cloud Sync'}</span>
           </button>
         )}
       </div>

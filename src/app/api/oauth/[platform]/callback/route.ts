@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readSession, rejectSignedOut } from '@/src/server/liveSession';
 import {
   SESSION_COOKIE_NAME,
   STATE_COOKIE_NAME,
@@ -49,6 +50,12 @@ export async function GET(
         renderOAuthCallbackHtml(false, platform, error || 'Invalid or expired OAuth state'),
         400
       )
+    );
+  }
+
+  if (rejectSignedOut(readSession(req))) {
+    return clearState(
+      htmlResponse(renderOAuthCallbackHtml(false, platform, 'Masuk dengan Google dulu.'), 401)
     );
   }
 

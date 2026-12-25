@@ -25,13 +25,13 @@ npm run check
    - `APP_URL`: your production URL (e.g. `https://your-app.vercel.app`)
    - `TOKEN_ENCRYPTION_KEY` (**required**): strong random secret for encrypting OAuth session cookies. Without it every platform login is refused in production
    - Optional OAuth credentials per platform:
-     - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` (YouTube Data + Analytics API)
+     - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` (YouTube Data + Analytics API, and app sign-in). Register both redirect URIs: `/api/oauth/youtube/callback` and `/api/oauth/google/callback`
      - `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` & `INSTAGRAM_LOGIN_CONFIG_ID` (Instagram API with Unified login; Meta app ID and secret, plus a Facebook Login for Business configuration)
      - `THREADS_APP_ID` & `THREADS_APP_SECRET` (Threads API; separate values inside the same Meta app)
      - `TIKTOK_CLIENT_KEY` & `TIKTOK_CLIENT_SECRET` (TikTok Display API v2)
    - Optional: `YOUTUBE_API_KEY` (reads public YouTube comments)
    - Optional: `META_GRAPH_VERSION` (defaults to `v25.0`)
-   - `DATABASE_URL` (Neon Postgres): connect a Neon database to the project under **Storage** and Vercel fills it in. Tables are created on first use. It stores content, comments, encrypted platform tokens, and daily history, and lets `/api/cron/sync` refresh every account hourly (schedule in `vercel.json`). Without it, data stays in the browser
+   - `DATABASE_URL` (Neon Postgres): connect a Neon database to the project under **Storage** and Vercel fills it in. Tables are created on first use. With a database everyone signs in with Google and sees only their own accounts. It stores content, comments, encrypted platform tokens, and daily history, and lets `/api/cron/sync` refresh every account hourly (schedule in `vercel.json`). Without it there is no sign-in and data stays in the browser
    - Optional AI (when enabled): `GEMINI_API_KEY` & `GEMINI_MODEL` (defaults to `gemini-2.5-flash`)
 4. Trigger **Deploy / Redeploy**.
 

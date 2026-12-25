@@ -31,62 +31,56 @@ function uniqueBy<T>(rows: T[], key: (row: T) => string): T[] {
   return [...new Map(rows.map((row) => [key(row), row])).values()];
 }
 
-/**
- * Decides which workspace an account belongs to. The caller has just read the account with a
- * valid token, which proves ownership. So connecting a known account on a new device opens the
- * workspace it already lives in, and anything connected there before moves along with it.
- */
-async function claimWorkspace(
-  platform: Platform,
-  accountId: string,
-  currentWorkspaceId: string | undefined
-): Promise<string> {
-  const [known] = await query<{ workspace_id: string }>(
-    'SELECT workspace_id FROM live_accounts WHERE platform = $1 AND account_id = $2',
-    [platform, accountId]
-  );
-
-  if (known) {
-    if (currentWorkspaceId && currentWorkspaceId !== known.workspace_id) {
-      await query(
-        `UPDATE live_accounts a SET workspace_id = $1
-         WHERE a.workspace_id = $2
-           AND NOT EXISTS (
-             SELECT 1 FROM live_accounts b WHERE b.workspace_id = $1 AND b.platform = a.platform
-           )`,
-        [known.workspace_id, currentWorkspaceId]
-      );
-      // Accounts the target already has a counterpart for are no longer visible, so stop syncing them.
-      await query('UPDATE live_accounts SET token = NULL WHERE workspace_id = $1', [
-        currentWorkspaceId,
-      ]);
-    }
-    return known.workspace_id;
+/** Someone else has this account connected right now. */
+export class AccountTakenError extends Error {
+  constructor(handle: string) {
+    super(
+      `${handle} sudah terhubung ke pengguna lain di aplikasi ini. Putuskan dulu di sana, lalu coba lagi.`
+    );
   }
+}
 
-  const workspaceId = currentWorkspaceId ?? crypto.randomUUID();
+/**
+ * Puts an account in the workspace. The caller has just read it with a valid token, so an
+ * account nobody is using moves over together with its history.
+ */
+async function claimAccount(account: SocialAccount, workspaceId: string): Promise<void> {
+  const [known] = await query<{ workspace_id: string; in_use: boolean }>(
+    `SELECT a.workspace_id, (a.token IS NOT NULL AND u.id IS NOT NULL) AS in_use
+     FROM live_accounts a LEFT JOIN app_users u USING (workspace_id)
+     WHERE a.platform = $1 AND a.account_id = $2`,
+    [account.platform, account.id]
+  );
+  if (known?.workspace_id === workspaceId) return;
+  if (known?.in_use) throw new AccountTakenError(account.handle);
+
   // One account per platform: a different account takes the place of the previous one, whose
   // history is kept aside and comes back when it is connected again.
   await query(
     `UPDATE live_accounts SET workspace_id = gen_random_uuid(), token = NULL
      WHERE workspace_id = $1 AND platform = $2`,
-    [workspaceId, platform]
+    [workspaceId, account.platform]
   );
-  return workspaceId;
+  if (known) {
+    await query(
+      'UPDATE live_accounts SET workspace_id = $1 WHERE platform = $2 AND account_id = $3',
+      [workspaceId, account.platform, account.id]
+    );
+  }
 }
 
-/** Stores one finished sync and returns the workspace it was stored in. */
+/** Stores one finished sync. */
 export async function saveSyncResult(
-  currentWorkspaceId: string | undefined,
+  workspaceId: string,
   result: LiveFetchResult,
   bundle: PlatformTokenBundle,
   now: Date = new Date()
-): Promise<string> {
+): Promise<void> {
   const { account } = result;
   const { platform, id: accountId } = account;
   const items = uniqueBy(result.items, (item) => item.platformContentId);
   const comments = uniqueBy(result.comments, (comment) => comment.id);
-  const workspaceId = await claimWorkspace(platform, accountId, currentWorkspaceId);
+  await claimAccount(account, workspaceId);
   const day = wibDay(now);
 
   await query(
@@ -183,8 +177,6 @@ export async function saveSyncResult(
       [platform, accountId, JSON.stringify(rows)]
     );
   }
-
-  return workspaceId;
 }
 
 /** Keeps a renewed token or a new error message when there is no fresh data to store. */

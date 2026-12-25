@@ -107,6 +107,9 @@ export function ApiConnectionGuide({
   const selectedGuide =
     PLATFORM_GUIDES.find((g) => g.platform === activeTab) ?? PLATFORM_GUIDES[0];
   const diag = diagnostics?.platforms.find((p) => p.platform === activeTab);
+  const youtubeConfigured = diagnostics?.platforms.find(
+    (p) => p.platform === 'youtube'
+  )?.envConfigured;
   const originFallback =
     typeof window !== 'undefined' ? window.location.origin : '';
   const callbackUrl =
@@ -138,21 +141,23 @@ export function ApiConnectionGuide({
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={connectingGoogleYouTube || youtubeConnected}
-          onClick={onConnectYouTubeWithGoogle}
-          className="px-4 py-2 bg-[#0F2419] text-white text-xs font-semibold rounded-lg hover:bg-[#2D6A4F] disabled:opacity-50 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
-        >
-          <LogIn className="w-3.5 h-3.5 text-[#F4A522]" />
-          <span>
-            {youtubeConnected
-              ? 'YouTube Connected via Google'
-              : connectingGoogleYouTube
-                ? 'Authorizing Google...'
-                : 'Sign in with Google (YouTube)'}
-          </span>
-        </button>
+        {!youtubeConfigured && (
+          <button
+            type="button"
+            disabled={connectingGoogleYouTube || youtubeConnected}
+            onClick={onConnectYouTubeWithGoogle}
+            className="px-4 py-2 bg-[#0F2419] text-white text-xs font-semibold rounded-lg hover:bg-[#2D6A4F] disabled:opacity-50 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+          >
+            <LogIn className="w-3.5 h-3.5 text-[#F4A522]" />
+            <span>
+              {youtubeConnected
+                ? 'YouTube Connected via Google'
+                : connectingGoogleYouTube
+                  ? 'Authorizing Google...'
+                  : 'Sign in with Google (YouTube)'}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Platform Guide Tabs */}

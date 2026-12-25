@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { analyzeContentWithGemini } from '@/src/server/geminiService';
+import { readSession, rejectSignedOut } from '@/src/server/liveSession';
 import { checkRateLimit, getClientIp } from '@/src/server/oauthHelpers';
 import type { ContentItem } from '@/src/types/uripTani';
 
 export async function POST(req: NextRequest) {
+  const rejected = rejectSignedOut(readSession(req));
+  if (rejected) return rejected;
   const clientIp = getClientIp(req);
   if (!checkRateLimit(clientIp)) {
     return NextResponse.json(

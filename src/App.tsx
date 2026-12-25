@@ -1,19 +1,5 @@
 'use client';
 
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
 import { Clock, Menu, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -44,6 +30,7 @@ import {
 } from './components/ContentViews';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiveDiagnosticsPanel } from './components/LiveDiagnosticsPanel';
+import { LoginScreen } from './components/LoginScreen';
 import { OverviewView } from './components/OverviewView';
 import {
   ROUTE_TITLES,
@@ -58,19 +45,7 @@ import {
   INITIAL_DEMO_STRATEGY,
   INITIAL_DEMO_SYNC_LOGS,
 } from './data/demoDataset';
-import {
-  auth,
-  connectYouTubeViaGoogleSignIn,
-  db,
-  FIREBASE_PROJECT_ID,
-  formatFirebaseAuthError,
-  type FormattedAuthError,
-  handleFirestoreError,
-  OperationType,
-  signInWithGoogle,
-  signOutUser,
-  testConnection,
-} from './lib/firebase';
+import { connectYouTubeViaGoogleSignIn, formatFirebaseAuthError } from './lib/firebase';
 import type { AnalystContextPayload } from './server/geminiService';
 import type {
   AnalystMessage,
@@ -80,6 +55,7 @@ import type {
   FollowerSnapshot,
   LiveDiagnosticsReport,
   Platform,
+  SessionUser,
   SocialAccount,
   StrategyDayRecommendation,
   SyncLogEntry,
@@ -189,7 +165,14 @@ function buildLiveAccounts(
   });
 }
 
-function UripTaniWorkspace() {
+interface UripTaniWorkspaceProps {
+  /** Null only when the app runs without a database, where no login exists. */
+  user: SessionUser | null;
+  onSessionEnded: () => void;
+  onSignOut: () => void;
+}
+
+function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspaceProps) {
   const [activeRoute, setActiveRoute] = useState<NavRoute>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -237,15 +220,8 @@ function UripTaniWorkspace() {
   const [connectingGoogleYouTube, setConnectingGoogleYouTube] = useState(false);
   const [oauthFeedback, setOauthFeedback] = useState<string | null>(null);
 
-  const [authReady, setAuthReady] = useState(false);
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const [signingIn, setSigningIn] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [authErrorDetail, setAuthErrorDetail] = useState<FormattedAuthError | null>(null);
-  const [copiedDomain, setCopiedDomain] = useState(false);
-
-  const ensuredWorkspaceUidRef = useRef<string | null>(null);
   const syncInFlightRef = useRef(false);
+  const syncAbortRef = useRef<AbortController | null>(null);
 
   // Tick every 30s so relative freshness badge ("2 menit lalu") stays accurate
   useEffect(() => {
@@ -288,7 +264,7 @@ function UripTaniWorkspace() {
   // Hydrate from this browser first, then from the database, on mount / user switch
   useEffect(() => {
     let cancelled = false;
-    const cached = loadPersistedLiveSnapshot(authUser?.uid);
+    const cached = loadPersistedLiveSnapshot(user?.id);
     if (cached) {
       if (cached.accounts.length > 0) setLiveSyncedAccounts(cached.accounts);
       if (cached.items.length > 0) setLiveContentItems(cached.items);
@@ -305,7 +281,11 @@ function UripTaniWorkspace() {
       try {
         const res = await fetch('/api/live/snapshot', { credentials: 'include' });
         const data = (await res.json()) as { snapshot?: LiveWorkspaceSnapshot | null };
-        if (!cancelled && res.ok && data.snapshot) applySnapshot(data.snapshot);
+        if (!cancelled && res.ok && data.snapshot) {
+          // An empty database counts as never synced, so what this browser has gets stored now.
+          setLastLiveSyncIso(data.snapshot.lastSyncedAtIso);
+          applySnapshot(data.snapshot);
+        }
       } catch {
         // Offline or database unavailable: keep showing this browser's copy
       }
@@ -314,7 +294,32 @@ function UripTaniWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [authUser?.uid, applySnapshot]);
+  }, [user?.id, applySnapshot]);
+
+  // The last saved strategy comes back on every device the user signs in on
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    void fetch('/api/strategies', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            strategy?: { summary: string; items: StrategyDayRecommendation[] } | null;
+          } | null
+        ) => {
+          if (cancelled || !data?.strategy) return;
+          setLiveStrategySummary(data.strategy.summary);
+          setLiveStrategyPlan(data.strategy.items);
+        }
+      )
+      .catch(() => {
+        // Nothing saved is shown while offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   // Persist live analytics snapshot whenever live state updates
   useEffect(() => {
@@ -331,7 +336,7 @@ function UripTaniWorkspace() {
         syncLogs: liveSyncLogs,
         followerHistory,
       },
-      authUser?.uid
+      user?.id
     );
   }, [
     liveStorageHydrated,
@@ -343,132 +348,8 @@ function UripTaniWorkspace() {
     liveComments,
     liveSyncLogs,
     followerHistory,
-    authUser?.uid,
+    user?.id,
   ]);
-
-  const ensureUserWorkspaceDoc = useCallback(async (user: User, modeOverride?: DataMode) => {
-    if (!user.emailVerified || !user.email) return;
-    const userPath = `users/${user.uid}`;
-    const userRef = doc(db, 'users', user.uid);
-    const nextDisplayName =
-      (user.displayName || 'UripTani Owner').trim().slice(0, 120) || 'UripTani Owner';
-    const nextEmail = user.email.trim().slice(0, 200);
-
-    if (ensuredWorkspaceUidRef.current === user.uid && !modeOverride) return;
-
-    let snap;
-    try {
-      snap = await getDoc(userRef);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.GET, userPath);
-    }
-
-    if (!snap.exists()) {
-      try {
-        await setDoc(userRef, {
-          uid: user.uid,
-          displayName: nextDisplayName,
-          email: nextEmail,
-          activeDataMode: modeOverride ?? 'demo',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, userPath);
-      }
-    } else {
-      const existingData = snap.data();
-      const targetMode = modeOverride ?? (existingData.activeDataMode === 'live' ? 'live' : 'demo');
-      if (
-        existingData.displayName !== nextDisplayName ||
-        existingData.email !== nextEmail ||
-        (modeOverride && existingData.activeDataMode !== targetMode)
-      ) {
-        try {
-          await updateDoc(userRef, {
-            displayName: nextDisplayName,
-            email: nextEmail,
-            ...(modeOverride ? { activeDataMode: targetMode } : {}),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, userPath);
-        }
-      }
-    }
-
-    ensuredWorkspaceUidRef.current = user.uid;
-  }, []);
-
-  const persistSocialAccountToCloud = useCallback(
-    async (user: User, account: SocialAccount) => {
-      if (!user.emailVerified || !user.email) return;
-      try {
-        await ensureUserWorkspaceDoc(user);
-        const accountDocId = account.platform;
-        const accRef = doc(db, 'users', user.uid, 'socialAccounts', accountDocId);
-        const snap = await getDoc(accRef);
-
-        const safeHandle = (account.handle || '@urip.tani').trim().slice(0, 80);
-        const safeDisplayName = (account.displayName || safeHandle).trim().slice(0, 120);
-        const safeFollowers = Math.max(0, Math.trunc(Number(account.followers) || 0));
-        const safeLastSync = (account.lastSyncAt || 'Synced').slice(0, 64);
-        const safeNextSync = (account.nextSyncAt || 'Auto-sync 15m').slice(0, 64);
-
-        if (!snap.exists()) {
-          await setDoc(accRef, {
-            userId: user.uid,
-            platform: account.platform,
-            handle: safeHandle,
-            displayName: safeDisplayName,
-            status: account.status,
-            mode: 'oauth',
-            followers: safeFollowers,
-            lastSyncAt: safeLastSync,
-            nextSyncAt: safeNextSync,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await updateDoc(accRef, {
-            handle: safeHandle,
-            displayName: safeDisplayName,
-            status: account.status,
-            mode: 'oauth',
-            followers: safeFollowers,
-            lastSyncAt: safeLastSync,
-            nextSyncAt: safeNextSync,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      } catch {
-        // Non-fatal cloud metadata sync failure; local snapshot remains intact
-      }
-    },
-    [ensureUserWorkspaceDoc]
-  );
-
-  const persistLiveLogsToCloud = useCallback(
-    async (user: User, logs: SyncLogEntry[]) => {
-      if (!user.emailVerified || !user.email || logs.length === 0) return;
-      try {
-        await ensureUserWorkspaceDoc(user);
-        for (const log of logs.slice(0, 3)) {
-          await addDoc(collection(db, 'users', user.uid, 'syncLogs'), {
-            userId: user.uid,
-            platform: log.platform,
-            status: log.status,
-            itemsSynced: Math.max(0, Math.trunc(log.itemsSynced)),
-            message: (log.message || 'Synced').slice(0, 500),
-            createdAt: serverTimestamp(),
-          });
-        }
-      } catch {
-        // Non-fatal cloud log persistence failure
-      }
-    },
-    [ensureUserWorkspaceDoc]
-  );
 
   const syncLivePlatforms = useCallback(
     async (platforms?: Platform[]) => {
@@ -481,6 +362,8 @@ function UripTaniWorkspace() {
         };
       }
       syncInFlightRef.current = true;
+      const abort = new AbortController();
+      syncAbortRef.current = abort;
 
       try {
         const res = await fetch('/api/live/sync', {
@@ -488,6 +371,7 @@ function UripTaniWorkspace() {
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(platforms ? { platforms } : {}),
+          signal: abort.signal,
         });
         const data = (await res.json()) as {
           syncedPlatforms?: Platform[];
@@ -501,6 +385,7 @@ function UripTaniWorkspace() {
           diagnostics?: LiveDiagnosticsReport;
           error?: string;
         };
+        if (res.status === 401) onSessionEnded();
         if (!res.ok) {
           throw new Error(data.error || 'Live sync failed');
         }
@@ -549,21 +434,12 @@ function UripTaniWorkspace() {
           setLiveDiagnostics(data.diagnostics);
         }
 
-        if (authUser?.emailVerified) {
-          for (const acc of data.accounts ?? []) {
-            void persistSocialAccountToCloud(authUser, acc);
-          }
-          if (data.logs?.length) {
-            void persistLiveLogsToCloud(authUser, data.logs);
-          }
-        }
-
         return data;
       } finally {
         syncInFlightRef.current = false;
       }
     },
-    [authUser, applySnapshot, persistSocialAccountToCloud, persistLiveLogsToCloud]
+    [applySnapshot, onSessionEnded]
   );
 
   const refreshLiveDiagnostics = useCallback(
@@ -622,69 +498,6 @@ function UripTaniWorkspace() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [autoSyncEnabled, liveDiagnostics, lastLiveSyncIso, syncLivePlatforms]);
-
-  useEffect(() => {
-    void testConnection();
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setAuthUser(user);
-      setAuthReady(true);
-
-      if (!user) {
-        ensuredWorkspaceUidRef.current = null;
-        return;
-      }
-
-      if (user.emailVerified && user.email) {
-        try {
-          await ensureUserWorkspaceDoc(user);
-
-          const userSnap = await getDoc(doc(db, 'users', user.uid));
-          const savedMode =
-            userSnap.exists() && userSnap.data().activeDataMode === 'live'
-              ? 'live'
-              : 'demo';
-
-          const strategiesPath = `users/${user.uid}/strategies`;
-          try {
-            const stratQuery = query(
-              collection(db, 'users', user.uid, 'strategies'),
-              where('userId', '==', user.uid),
-              limit(10)
-            );
-            const stratSnap = await getDocs(stratQuery);
-            if (!stratSnap.empty) {
-              const sortedDocs = [...stratSnap.docs].sort((a, b) => {
-                const aMs = a.data().createdAt?.toMillis?.() ?? 0;
-                const bMs = b.data().createdAt?.toMillis?.() ?? 0;
-                return bMs - aMs;
-              });
-              const latest = sortedDocs[0].data();
-              if (Array.isArray(latest.items) && latest.items.length > 0) {
-                const summaryStr = String(latest.summary || '');
-                const planItems = latest.items as StrategyDayRecommendation[];
-                if (savedMode === 'live') {
-                  setLiveStrategySummary(summaryStr);
-                  setLiveStrategyPlan(planItems);
-                } else {
-                  setDemoStrategySummary(summaryStr);
-                  setDemoStrategyPlan(planItems);
-                }
-              }
-            }
-          } catch (error) {
-            handleFirestoreError(error, OperationType.LIST, strategiesPath);
-          }
-        } catch (error) {
-          setAuthError(
-            error instanceof Error
-              ? 'Cloud workspace sync paused due to Firestore permissions.'
-              : 'Cloud workspace sync failed.'
-          );
-        }
-      }
-    });
-    return unsub;
-  }, [ensureUserWorkspaceDoc]);
 
   const liveAccounts = useMemo(
     () => buildLiveAccounts(liveDiagnostics, liveSyncedAccounts, liveContentItems),
@@ -867,9 +680,6 @@ function UripTaniWorkspace() {
     if (nextMode === dataMode) return;
     setDataMode(nextMode);
     setSelectedContent(null);
-    if (authUser?.emailVerified) {
-      void ensureUserWorkspaceDoc(authUser, nextMode);
-    }
     if (nextMode === 'live') {
       void refreshLiveDiagnostics(true);
     }
@@ -981,10 +791,6 @@ function UripTaniWorkspace() {
             },
           };
 
-      if (authUser?.emailVerified) {
-        void persistSocialAccountToCloud(authUser, updatedAccount);
-      }
-
       const others = prev.filter((a) => a.platform !== params.platform);
       return [...others, updatedAccount];
     });
@@ -1007,10 +813,6 @@ function UripTaniWorkspace() {
     setLastLiveSyncIso(new Date().toISOString());
     setDataMode('live');
     setOauthFeedback(parsed.summaryMessage);
-
-    if (authUser?.emailVerified) {
-      void persistLiveLogsToCloud(authUser, [newLog]);
-    }
   }
 
   async function handleConnectPlatform(platform: Platform) {
@@ -1171,25 +973,6 @@ function UripTaniWorkspace() {
         })
       );
       setDemoSyncLogs((prev) => [...newLogs, ...prev].slice(0, 20));
-
-      if (authReady && authUser?.emailVerified && authUser.email) {
-        await ensureUserWorkspaceDoc(authUser);
-        const syncLogsPath = `users/${authUser.uid}/syncLogs`;
-        for (const log of newLogs.slice(0, 3)) {
-          try {
-            await addDoc(collection(db, 'users', authUser.uid, 'syncLogs'), {
-              userId: authUser.uid,
-              platform: log.platform,
-              status: log.status,
-              itemsSynced: Math.max(0, Math.trunc(log.itemsSynced)),
-              message: (log.message || 'Synced').slice(0, 500),
-              createdAt: serverTimestamp(),
-            });
-          } catch (error) {
-            handleFirestoreError(error, OperationType.CREATE, syncLogsPath);
-          }
-        }
-      }
     } catch (err) {
       if (dataMode === 'live') {
         setOauthFeedback(err instanceof Error ? err.message : 'Sync gagal. Coba lagi.');
@@ -1246,71 +1029,28 @@ function UripTaniWorkspace() {
     } else {
       setDemoAnalystMessages((prev) => [...prev, msg]);
     }
-    if (authReady && authUser?.emailVerified && authUser.email && !msg.isError) {
-      const messagesPath = `users/${authUser.uid}/analystMessages`;
-      void ensureUserWorkspaceDoc(authUser)
-        .then(() =>
-          addDoc(collection(db, 'users', authUser.uid, 'analystMessages'), {
-            userId: authUser.uid,
-            role: msg.role,
-            body: (msg.body || 'Empty').slice(0, 6000),
-            ...(msg.evidenceCount !== undefined
-              ? { evidenceCount: Math.max(0, Math.trunc(msg.evidenceCount)) }
-              : {}),
-            createdAt: serverTimestamp(),
-          })
-        )
-        .catch((err) =>
-          handleFirestoreError(err, OperationType.CREATE, messagesPath)
-        );
-    }
   }
 
   async function handleSaveStrategyToCloud(
     summary: string,
     items: StrategyDayRecommendation[]
   ) {
-    if (!authUser || !authUser.emailVerified || !authUser.email) {
-      throw new Error('Please sign in with Google first to save strategies to cloud.');
-    }
-    const boundedItems = items.slice(0, 7);
-    if (boundedItems.length === 0) {
-      throw new Error('Cannot save an empty strategy plan.');
-    }
-    try {
-      await ensureUserWorkspaceDoc(authUser, dataMode);
-      await addDoc(collection(db, 'users', authUser.uid, 'strategies'), {
-        userId: authUser.uid,
-        title: `7-Day UripTani Plan (${new Date().toLocaleDateString('en-GB')})`.slice(0, 160),
-        horizon: 'Next 7 Days',
-        summary: (summary.trim() || '7-Day UripTani Strategy').slice(0, 2000),
-        items: boundedItems,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      handleFirestoreError(
-        err,
-        OperationType.CREATE,
-        `users/${authUser.uid}/strategies`
-      );
+    const res = await fetch('/api/strategies', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ summary, items }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(data?.error || 'Strategi belum bisa disimpan. Coba lagi.');
     }
   }
 
-  async function handleSignIn() {
-    if (signingIn) return;
-    setSigningIn(true);
-    setAuthError(null);
-    setAuthErrorDetail(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      const formatted = formatFirebaseAuthError(err);
-      setAuthError(formatted.message);
-      setAuthErrorDetail(formatted);
-    } finally {
-      setSigningIn(false);
-    }
+  function handleSignOut() {
+    // A sync answer renews the session cookie, so one still running would sign back in.
+    syncAbortRef.current?.abort();
+    onSignOut();
   }
 
   const routeMeta = ROUTE_TITLES[activeRoute];
@@ -1342,10 +1082,8 @@ function UripTaniWorkspace() {
         onNavigate={setActiveRoute}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
-        authUser={authUser}
-        signingIn={signingIn}
-        onSignIn={() => void handleSignIn()}
-        onSignOut={() => void signOutUser()}
+        user={user}
+        onSignOut={handleSignOut}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -1429,59 +1167,6 @@ function UripTaniWorkspace() {
             </button>
           </div>
         </header>
-
-        {authError && (
-          <div
-            role="alert"
-            className="mx-4 sm:mx-6 mt-4 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] rounded-lg px-3.5 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 max-w-full overflow-hidden"
-          >
-            <div className="space-y-1 min-w-0 flex-1 break-words">
-              <div className="font-semibold">Google Sign-In belum berhasil</div>
-              <div className="break-words">{authError}</div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-              {authErrorDetail?.unauthorizedHostname && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                        void navigator.clipboard.writeText(
-                          authErrorDetail.unauthorizedHostname!
-                        );
-                        setCopiedDomain(true);
-                        window.setTimeout(() => setCopiedDomain(false), 1800);
-                      }
-                    }}
-                    className="px-2.5 py-1 bg-white border border-[#FECACA] rounded font-mono-num text-[11px] font-medium text-[#991B1B] hover:bg-[#FEE2E2] max-w-full truncate"
-                  >
-                    {copiedDomain
-                      ? 'Domain disalin'
-                      : `Copy: ${authErrorDetail.unauthorizedHostname}`}
-                  </button>
-                  <a
-                    href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-2.5 py-1 bg-[#991B1B] text-white rounded text-[11px] font-medium hover:bg-[#7F1D1D] max-w-full"
-                  >
-                    Buka Firebase Authorized Domains
-                  </a>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthError(null);
-                  setAuthErrorDetail(null);
-                }}
-                className="px-2.5 py-1 border border-[#FECACA] rounded text-[11px] font-medium hover:bg-[#FEE2E2]"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Main Workspace Content */}
         <main className="flex-1 px-4 sm:px-6 py-6 max-w-[1400px] w-full mx-auto">
@@ -1632,7 +1317,7 @@ function UripTaniWorkspace() {
                 }
               }}
               onSaveToCloud={handleSaveStrategyToCloud}
-              canSaveToCloud={Boolean(authUser?.emailVerified)}
+              canSaveToCloud={Boolean(user)}
             />
           )}
 
@@ -1666,12 +1351,9 @@ function UripTaniWorkspace() {
           {activeRoute === 'settings' && (
             <SettingsView
               dataMode={dataMode}
-              isSignedIn={Boolean(authUser)}
-              signingIn={signingIn}
-              userEmail={authUser?.email ?? null}
+              userEmail={user?.email ?? null}
               onChangeDataMode={handleChangeDataMode}
-              onSignIn={() => void handleSignIn()}
-              onSignOut={() => void signOutUser()}
+              onSignOut={handleSignOut}
             />
           )}
         </main>
@@ -1687,10 +1369,72 @@ function UripTaniWorkspace() {
   );
 }
 
+const LOGIN_ERRORS: Record<string, string> = {
+  cancelled: 'Login dibatalkan.',
+  failed: 'Login belum berhasil. Coba lagi.',
+  unavailable: 'Login Google belum disiapkan di server.',
+};
+
+type SessionState =
+  | { status: 'loading' }
+  | { status: 'signed-out'; message: string | null }
+  | { status: 'open'; user: SessionUser | null };
+
 export default function App() {
+  const [session, setSession] = useState<SessionState>({ status: 'loading' });
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const loginResult = url.searchParams.get('login');
+    if (loginResult) {
+      url.searchParams.delete('login');
+      window.history.replaceState(null, '', url);
+    }
+    const message = loginResult ? (LOGIN_ERRORS[loginResult] ?? null) : null;
+
+    void fetch('/api/oauth/google/session', { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as { loginRequired: boolean; user: SessionUser | null };
+        setSession(
+          data.user || !data.loginRequired
+            ? { status: 'open', user: data.user }
+            : { status: 'signed-out', message }
+        );
+      })
+      .catch(() =>
+        setSession({
+          status: 'signed-out',
+          message: 'Server belum bisa dihubungi. Muat ulang halaman ini.',
+        })
+      );
+  }, []);
+
+  const handleSessionEnded = useCallback(() => {
+    setSession({ status: 'signed-out', message: 'Sesi berakhir. Masuk lagi untuk lanjut.' });
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    const res = await fetch('/api/oauth/google/session', {
+      method: 'DELETE',
+      credentials: 'include',
+    }).catch(() => null);
+    if (res?.ok) setSession({ status: 'signed-out', message: null });
+  }, []);
+
+  if (session.status === 'loading') {
+    return <div className="min-h-screen bg-[#F3F5F8]" aria-busy="true" />;
+  }
+  if (session.status === 'signed-out') {
+    return <LoginScreen message={session.message} />;
+  }
   return (
     <ErrorBoundary>
-      <UripTaniWorkspace />
+      <UripTaniWorkspace
+        user={session.user}
+        onSessionEnded={handleSessionEnded}
+        onSignOut={() => void handleSignOut()}
+      />
     </ErrorBoundary>
   );
 }

@@ -6,6 +6,8 @@ import {
   exchangeOAuthCode,
   getOAuthConfigStatuses,
 } from './oauthRegistry';
+import { readIdToken } from './googleLogin';
+import { rejectSignedOut } from './liveSession';
 import { upsertPlatformTokenInSession, readSessionFromCookie } from './oauthHelpers';
 
 function withEnv(values: Record<string, string>, run: () => void) {
@@ -112,4 +114,50 @@ test('a Threads token is renewed before it expires, not after', async () => {
       assert.equal(late.bundle.accessToken, 'new');
     }
   );
+});
+
+test('google login accepts only a verified profile issued for this app', () => {
+  const now = Date.parse('2026-12-26T00:00:00Z');
+  const claims = {
+    iss: 'https://accounts.google.com',
+    aud: 'client',
+    exp: now / 1000 + 60,
+    sub: '42',
+    email: 'afif@example.com',
+    email_verified: true,
+    name: 'Afif',
+  };
+  const token = (patch: object) =>
+    `h.${Buffer.from(JSON.stringify({ ...claims, ...patch })).toString('base64url')}.s`;
+
+  assert.deepEqual(readIdToken(token({}), 'client', now), {
+    sub: '42',
+    email: 'afif@example.com',
+    name: 'Afif',
+    picture: '',
+  });
+  for (const patch of [
+    { aud: 'other' },
+    { iss: 'https://evil.example' },
+    { exp: now / 1000 - 1 },
+    { email_verified: false },
+  ]) {
+    assert.throws(() => readIdToken(token(patch), 'client', now));
+  }
+});
+
+test('with a database, only a signed-in session is let through', () => {
+  const user = { id: 'u', email: 'a@b.c', name: 'A', picture: '' };
+  const previous = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgresql://x';
+  try {
+    assert.equal(rejectSignedOut(null)?.status, 401);
+    assert.equal(rejectSignedOut({ workspaceId: 'w', tokens: {}, expiresAt: 0 })?.status, 401);
+    assert.equal(rejectSignedOut({ user, workspaceId: 'w', tokens: {}, expiresAt: 0 }), null);
+    delete process.env.DATABASE_URL;
+    assert.equal(rejectSignedOut(null), null);
+  } finally {
+    if (previous === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous;
+  }
 });

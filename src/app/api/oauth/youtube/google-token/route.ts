@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readSession, rejectSignedOut } from '@/src/server/liveSession';
 import {
   SESSION_COOKIE_NAME,
   getSessionCookieOptions,
@@ -11,6 +12,9 @@ export async function POST(req: NextRequest) {
   if (!isAllowedRequestOrigin(req.headers.get('origin'), req)) {
     return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   }
+
+  const rejected = rejectSignedOut(readSession(req));
+  if (rejected) return rejected;
 
   if (!isSessionKeyReady()) {
     return NextResponse.json(

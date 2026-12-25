@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { resolveSession } from '@/src/server/liveSession';
+import { readSession, rejectSignedOut, resolveSession } from '@/src/server/liveSession';
 import {
-  SESSION_COOKIE_NAME,
   getAppUrl,
   getOAuthCallbackUri,
 } from '@/src/server/oauthHelpers';
 import { getOAuthConfigStatuses } from '@/src/server/oauthRegistry';
 
 export async function GET(req: NextRequest) {
+  const stored = readSession(req);
+  const rejected = rejectSignedOut(stored);
+  if (rejected) return rejected;
   const appUrl = getAppUrl(req);
-  const session = await resolveSession(req.cookies.get(SESSION_COOKIE_NAME)?.value);
+  const session = await resolveSession(stored);
   const platforms = getOAuthConfigStatuses(appUrl).map((p) => ({
     ...p,
     connected: Boolean(session?.tokens?.[p.platform]?.accessToken),

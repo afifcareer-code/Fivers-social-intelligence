@@ -461,21 +461,15 @@ export function SocialAccountsView({
 
 interface SettingsViewProps {
   dataMode: DataMode;
-  isSignedIn: boolean;
-  signingIn?: boolean;
   userEmail: string | null;
   onChangeDataMode: (mode: DataMode) => void;
-  onSignIn: () => void;
   onSignOut: () => void;
 }
 
 export function SettingsView({
   dataMode,
-  isSignedIn,
-  signingIn = false,
   userEmail,
   onChangeDataMode,
-  onSignIn,
   onSignOut,
 }: SettingsViewProps) {
   const [showDdl, setShowDdl] = useState(false);
@@ -501,30 +495,21 @@ export function SettingsView({
         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs">
           <div>
             <div className="font-semibold text-slate-900">
-              Cloud Workspace Persistence (Firestore)
+              Akun
             </div>
             <div className="text-slate-500">
-              {isSignedIn
-                ? `Signed in as ${userEmail}. Connected account metadata, sync logs, saved strategies, and analyst threads persist across sessions.`
-                : 'Sign in with Google to save connected account metadata, sync logs, and custom preferences to the cloud.'}
+              {userEmail
+                ? `Masuk sebagai ${userEmail}. Akun terhubung, riwayat, dan strategi yang disimpan ikut akun ini di perangkat mana pun.`
+                : 'Database belum terhubung, jadi data hanya tersimpan di browser ini.'}
             </div>
           </div>
-          {isSignedIn ? (
+          {userEmail && (
             <button
               type="button"
               onClick={onSignOut}
               className="px-3.5 py-2 border border-[#0F2419]/15 rounded-lg text-[#0F2419] font-medium hover:bg-[#FAF7F2]"
             >
               Sign Out
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={signingIn}
-              onClick={onSignIn}
-              className="px-3.5 py-2 bg-[#2D6A4F] text-white rounded-lg font-medium hover:bg-[#0F2419] disabled:opacity-60"
-            >
-              {signingIn ? 'Signing in...' : 'Sign In with Google'}
             </button>
           )}
         </div>
@@ -540,7 +525,7 @@ export function SettingsView({
                 PostgreSQL-Ready Normalized Schema (13 Core Tables)
               </h3>
               <p className="text-xs text-[#4A5D52]">
-                Indexed relational entities ready for external PostgreSQL deployment alongside Firestore cloud sync.
+                Indexed relational entities ready for external PostgreSQL deployment.
               </p>
             </div>
           </div>

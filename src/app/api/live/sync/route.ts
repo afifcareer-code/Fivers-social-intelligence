@@ -2,14 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isDatabaseConfigured } from '@/src/server/db';
 import { buildDiagnosticsReport } from '@/src/server/diagnostics';
 import { assignCrossPlatformGroups } from '@/src/server/liveConnectors';
-import { resolveSession } from '@/src/server/liveSession';
-import { loadSnapshot, loadTokens, saveLogs, saveSyncResult, saveToken } from '@/src/server/liveStore';
+import { readSession, rejectSignedOut, resolveSession } from '@/src/server/liveSession';
+import {
+  AccountTakenError,
+  loadSnapshot,
+  saveLogs,
+  saveSyncResult,
+  saveToken,
+} from '@/src/server/liveStore';
 import { syncPlatform } from '@/src/server/liveSync';
 import {
   SESSION_COOKIE_NAME,
   getSessionCookieOptions,
   isAllowedRequestOrigin,
-  readSessionFromCookie,
   renewSession,
   serializeSessionCookie,
   type OAuthSessionStore,
@@ -18,15 +23,18 @@ import type { LiveWorkspaceSnapshot, Platform } from '@/src/types/uripTani';
 import { PLATFORMS, isPlatform } from '@/src/utils/platforms';
 
 export async function POST(req: NextRequest) {
-  const sessionCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const stored = readSession(req);
   const origin = req.headers.get('origin');
-  if (sessionCookie && origin && !isAllowedRequestOrigin(origin, req)) {
+  if (stored && origin && !isAllowedRequestOrigin(origin, req)) {
     return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   }
 
+  const rejected = rejectSignedOut(stored);
+  if (rejected) return rejected;
+
   let session: OAuthSessionStore | null;
   try {
-    session = await resolveSession(sessionCookie);
+    session = await resolveSession(stored);
   } catch (err) {
     console.error('Live sync could not read the database', err);
     return NextResponse.json(
@@ -65,43 +73,44 @@ export async function POST(req: NextRequest) {
   for (const { platform, bundle } of outcomes) session.tokens[platform] = bundle;
 
   // Tokens that only the cookie holds. Each one leaves it once the database has a copy.
-  const cookieTokens = { ...(readSessionFromCookie(sessionCookie)?.tokens ?? {}) };
+  const cookieTokens = { ...(stored?.tokens ?? {}) };
   for (const { platform, bundle } of outcomes) {
     if (cookieTokens[platform]) cookieTokens[platform] = bundle;
   }
-  let workspaceId = session.workspaceId;
+  const { user, workspaceId } = session;
   let snapshot: LiveWorkspaceSnapshot | null = null;
   let storageError: string | null = null;
 
-  if (isDatabaseConfigured()) {
+  if (isDatabaseConfigured() && workspaceId) {
     const reportStorageError = (err: unknown) => {
       console.error('Live sync could not write to the database', err);
       storageError = 'Data terbaru sudah diambil, tapi belum semuanya tersimpan ke database.';
     };
-    // One at a time: the first account may create the workspace the next ones join.
-    for (const { platform, bundle, result } of outcomes) {
+    for (const outcome of outcomes) {
+      const { platform, bundle, result } = outcome;
       try {
         if (result) {
-          workspaceId = await saveSyncResult(workspaceId, result, bundle);
+          await saveSyncResult(workspaceId, result, bundle);
           delete cookieTokens[platform];
-        } else if (workspaceId && !cookieTokens[platform]) {
+        } else if (!cookieTokens[platform]) {
           await saveToken(workspaceId, platform, bundle);
         }
       } catch (err) {
+        if (err instanceof AccountTakenError) {
+          outcome.result = null;
+          outcome.log = { ...outcome.log, status: 'error', itemsSynced: 0, message: err.message };
+          delete cookieTokens[platform];
+          delete session.tokens[platform];
+          continue;
+        }
         reportStorageError(err);
         // A renewed token must not get lost, or the next sync would use the old one.
         cookieTokens[platform] = bundle;
       }
     }
     try {
-      if (workspaceId) {
-        await saveLogs(workspaceId, outcomes.map((o) => o.log));
-        snapshot = await loadSnapshot(workspaceId);
-        if (workspaceId !== session.workspaceId) {
-          // This device just joined a workspace, which can hold more accounts than it brought.
-          session.tokens = { ...(await loadTokens(workspaceId)), ...session.tokens };
-        }
-      }
+      await saveLogs(workspaceId, outcomes.map((o) => o.log));
+      snapshot = await loadSnapshot(workspaceId);
     } catch (err) {
       reportStorageError(err);
     }
@@ -121,7 +130,7 @@ export async function POST(req: NextRequest) {
   });
   res.cookies.set(
     SESSION_COOKIE_NAME,
-    serializeSessionCookie(renewSession({ workspaceId, tokens: cookieTokens })),
+    serializeSessionCookie(renewSession({ user, workspaceId, tokens: cookieTokens })),
     getSessionCookieOptions(req)
   );
   return res;

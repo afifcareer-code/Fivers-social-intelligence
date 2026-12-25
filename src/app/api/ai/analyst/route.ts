@@ -3,9 +3,12 @@ import {
   askUripTaniAnalyst,
   type AnalystContextPayload,
 } from '@/src/server/geminiService';
+import { readSession, rejectSignedOut } from '@/src/server/liveSession';
 import { checkRateLimit, getClientIp } from '@/src/server/oauthHelpers';
 
 export async function POST(req: NextRequest) {
+  const rejected = rejectSignedOut(readSession(req));
+  if (rejected) return rejected;
   const clientIp = getClientIp(req);
   if (!checkRateLimit(clientIp)) {
     return NextResponse.json(

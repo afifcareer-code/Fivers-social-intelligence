@@ -1,5 +1,16 @@
-import { CheckCircle2, Database, Link2, RefreshCw, ShieldCheck, Unplug } from 'lucide-react';
-import { useState } from 'react';
+import {
+  CheckCircle2,
+  Database,
+  Download,
+  FileSpreadsheet,
+  Link2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Unplug,
+  Upload,
+} from 'lucide-react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { POSTGRES_ENTITY_MAP, POSTGRES_SCHEMA_DDL } from '../db/postgresSchema';
 import type {
   DataMode,
@@ -9,6 +20,7 @@ import type {
   SyncLogEntry,
 } from '../types/uripTani';
 import { formatCompactNumber, platformLabel } from '../utils/formatters';
+import { buildSampleStudioCsvTemplate } from '../utils/studioCsvImporter';
 import { ApiConnectionGuide } from './ApiConnectionGuide';
 import { LiveDiagnosticsPanel } from './LiveDiagnosticsPanel';
 
@@ -17,12 +29,24 @@ interface SocialAccountsViewProps {
   accounts: SocialAccount[];
   syncLogs: SyncLogEntry[];
   syncing: boolean;
+  syncingPlatform?: Platform | null;
   diagnostics: LiveDiagnosticsReport | null;
   checkingHealth: boolean;
   connectingPlatform: Platform | null;
   connectingGoogleYouTube: boolean;
   oauthFeedback: string | null;
+  lastSyncedLabel?: string;
+  autoSyncEnabled?: boolean;
+  onToggleAutoSync?: () => void;
   onSyncNow: () => void;
+  onSyncPlatform?: (platform: Platform) => void;
+  onImportStudioCsv?: (params: {
+    platform: Platform;
+    rawText: string;
+    handle?: string;
+    followers?: number;
+  }) => void;
+  onClearPlatformCache?: (platform: Platform) => void;
   onToggleDemoConnection: (platform: Platform) => void;
   onRunHealthCheck: () => void;
   onConnectPlatform: (platform: Platform) => void;
@@ -36,12 +60,19 @@ export function SocialAccountsView({
   accounts,
   syncLogs,
   syncing,
+  syncingPlatform = null,
   diagnostics,
   checkingHealth,
   connectingPlatform,
   connectingGoogleYouTube,
   oauthFeedback,
+  lastSyncedLabel,
+  autoSyncEnabled,
+  onToggleAutoSync,
   onSyncNow,
+  onSyncPlatform,
+  onImportStudioCsv,
+  onClearPlatformCache,
   onToggleDemoConnection,
   onRunHealthCheck,
   onConnectPlatform,
@@ -51,29 +82,79 @@ export function SocialAccountsView({
 }: SocialAccountsViewProps) {
   const youtubeDiag = diagnostics?.platforms.find((p) => p.platform === 'youtube');
 
+  const [importPlatform, setImportPlatform] = useState<Platform>('tiktok');
+  const [importHandle, setImportHandle] = useState('');
+  const [importFollowers, setImportFollowers] = useState('');
+  const [importNote, setImportNote] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !onImportStudioCsv) return;
+    setImportNote(null);
+    setImportError(null);
+
+    try {
+      const text = await file.text();
+      const parsedFollowers = importFollowers.trim()
+        ? Number(importFollowers.replace(/[^0-9]/g, ''))
+        : undefined;
+      onImportStudioCsv({
+        platform: importPlatform,
+        rawText: text,
+        handle: importHandle.trim() || undefined,
+        followers:
+          parsedFollowers !== undefined && Number.isFinite(parsedFollowers)
+            ? parsedFollowers
+            : undefined,
+      });
+      setImportNote(
+        `Berhasil mengimpor & menggabungkan file "${file.name}" ke Data Live (${platformLabel(importPlatform)}).`
+      );
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : 'Gagal membaca file CSV/JSON analitik.'
+      );
+    } finally {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  }
+
+  function handleDownloadTemplate() {
+    const csv = buildSampleStudioCsvTemplate(importPlatform);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `template_${importPlatform}_studio_analytics.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="space-y-6">
       <LiveDiagnosticsPanel
         diagnostics={diagnostics}
         checkingHealth={checkingHealth}
+        syncingPlatform={syncingPlatform}
         connectingPlatform={connectingPlatform}
         connectingGoogleYouTube={connectingGoogleYouTube}
         oauthFeedback={oauthFeedback}
+        lastSyncedLabel={lastSyncedLabel}
+        autoSyncEnabled={autoSyncEnabled}
+        onToggleAutoSync={onToggleAutoSync}
         onRunHealthCheck={onRunHealthCheck}
+        onSyncPlatform={onSyncPlatform}
         onConnectPlatform={onConnectPlatform}
         onConnectYouTubeWithGoogle={onConnectYouTubeWithGoogle}
         onDisconnectPlatform={onDisconnectPlatform}
         onSwitchToDemo={() => onChangeDataMode('demo')}
       />
 
-      <ApiConnectionGuide
-        diagnostics={diagnostics}
-        connectingGoogleYouTube={connectingGoogleYouTube}
-        youtubeConnected={Boolean(youtubeDiag?.oauthConnected)}
-        onConnectYouTubeWithGoogle={onConnectYouTubeWithGoogle}
-      />
-
-      {/* OAuth Connection Header — Section 5 */}
+      {/* OAuth Connection Header */}
       <section className="bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -82,8 +163,8 @@ export function SocialAccountsView({
             </h2>
             <p className="text-xs text-[#4A5D52] mt-0.5">
               {dataMode === 'live'
-                ? 'Showing real server-side OAuth sessions and live API snapshots. Passwords are never requested or stored.'
-                : 'Currently viewing isolated Demo snapshots. Use the Live Diagnostics cards above to connect real OAuth accounts.'}
+                ? 'Menampilkan akun nyata dari sesi OAuth dan/atau hasil impor resmi Studio CSV. Data tersimpan otomatis di workspace Anda.'
+                : 'Sedang melihat mode Data Demo. Gunakan kartu di atas atau tombol Data Live untuk menarik analitik akun asli.'}
             </p>
           </div>
           <button
@@ -93,7 +174,7 @@ export function SocialAccountsView({
             className="px-4 py-2 bg-[#2D6A4F] text-white text-xs font-semibold rounded-lg hover:bg-[#0F2419] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            <span>{syncing ? 'Syncing Platforms...' : 'Sync Now'}</span>
+            <span>{syncing ? 'Syncing All Platforms...' : 'Sync All Platforms'}</span>
           </button>
         </div>
       </section>
@@ -103,6 +184,9 @@ export function SocialAccountsView({
         {accounts.map((acc) => {
           const isConnected = acc.status === 'connected';
           const diag = diagnostics?.platforms.find((d) => d.platform === acc.platform);
+          const hasOAuth = Boolean(diag?.oauthConnected);
+          const isSyncingThis = syncingPlatform === acc.platform;
+
           return (
             <article
               key={acc.id}
@@ -124,7 +208,7 @@ export function SocialAccountsView({
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{isConnected ? 'Connected' : 'Disconnected'}</span>
+                    <span>{isConnected ? 'Active' : 'Disconnected'}</span>
                   </div>
                 </div>
 
@@ -138,9 +222,15 @@ export function SocialAccountsView({
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#4A5D52] block">Connector Mode</span>
+                    <span className="text-[#4A5D52] block">Data Source</span>
                     <span className="font-medium text-[#0F2419]">
-                      {acc.mode === 'demo' ? 'Demo Snapshot' : 'Live OAuth API'}
+                      {acc.mode === 'demo'
+                        ? 'Demo Snapshot'
+                        : hasOAuth
+                          ? 'Live OAuth API'
+                          : isConnected
+                            ? 'Studio CSV Snapshot'
+                            : 'Not Connected'}
                     </span>
                   </div>
                 </div>
@@ -172,15 +262,52 @@ export function SocialAccountsView({
                       : `Reconnect ${platformLabel(acc.platform)} (Demo)`}
                   </span>
                 </button>
+              ) : hasOAuth ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {onSyncPlatform && (
+                    <button
+                      type="button"
+                      disabled={isSyncingThis || syncing}
+                      onClick={() => onSyncPlatform(acc.platform)}
+                      className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#2D6A4F] text-white hover:bg-[#0F2419] disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isSyncingThis ? 'animate-spin' : ''}`} />
+                      <span>{isSyncingThis ? 'Syncing...' : 'Sync Now'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onDisconnectPlatform(acc.platform)}
+                    className={`px-3 py-2 text-xs font-medium rounded-lg border border-[#0F2419]/15 text-[#0F2419] hover:bg-[#FAF7F2] transition-colors inline-flex items-center justify-center gap-1.5 ${
+                      onSyncPlatform ? '' : 'col-span-2'
+                    }`}
+                  >
+                    <Unplug className="w-3.5 h-3.5" />
+                    <span>Disconnect</span>
+                  </button>
+                </div>
               ) : isConnected ? (
-                <button
-                  type="button"
-                  onClick={() => onDisconnectPlatform(acc.platform)}
-                  className="w-full px-3 py-2 text-xs font-medium rounded-lg border border-[#0F2419]/15 text-[#0F2419] hover:bg-[#FAF7F2] transition-colors inline-flex items-center justify-center gap-1.5"
-                >
-                  <Unplug className="w-3.5 h-3.5" />
-                  <span>Disconnect {platformLabel(acc.platform)} OAuth</span>
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={connectingPlatform === acc.platform}
+                    onClick={() => onConnectPlatform(acc.platform)}
+                    className="px-3 py-2 text-xs font-medium rounded-lg bg-[#2D6A4F] text-white hover:bg-[#0F2419] disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Link OAuth</span>
+                  </button>
+                  {onClearPlatformCache && (
+                    <button
+                      type="button"
+                      onClick={() => onClearPlatformCache(acc.platform)}
+                      className="px-3 py-2 text-xs font-medium rounded-lg border border-[#0F2419]/15 text-[#0F2419] hover:bg-[#FAF7F2] transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Clear CSV</span>
+                    </button>
+                  )}
+                </div>
               ) : (
                 <button
                   type="button"
@@ -203,16 +330,122 @@ export function SocialAccountsView({
         })}
       </section>
 
+      {/* Studio CSV / JSON Importer & Metric Enricher */}
+      {onImportStudioCsv && (
+        <section className="bg-white border border-[#0F2419]/12 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1 max-w-2xl">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="w-4 h-4 text-[#2D6A4F]" />
+                <h2 className="text-base font-bold font-display text-[#0F2419]">
+                  Impor &amp; Perkaya Analitik Studio (CSV / JSON)
+                </h2>
+              </div>
+              <p className="text-xs text-[#4A5D52] leading-relaxed">
+                Gunakan fitur ini untuk langsung memuat data analitik asli dari{' '}
+                <span className="font-semibold text-[#0F2419]">
+                  TikTok Studio, Meta Business Suite (Instagram), atau YouTube Studio
+                </span>{' '}
+                tanpa harus menunggu persetujuan App Review developer, sekaligus melengkapi metrik yang tidak dibuka API gratis (seperti{' '}
+                <span className="font-medium text-[#0F2419]">Saves &amp; Retention % TikTok</span>).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              className="px-3 py-1.5 text-xs font-medium bg-[#FAF7F2] border border-[#0F2419]/15 text-[#0F2419] rounded-lg hover:bg-[#EDE5D8] inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 text-[#2D6A4F]" />
+              <span>Download Contoh CSV ({platformLabel(importPlatform)})</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <label className="text-xs text-[#4A5D52] space-y-1">
+              <span>Platform Tujuan</span>
+              <select
+                value={importPlatform}
+                onChange={(e) => setImportPlatform(e.target.value as Platform)}
+                className="w-full px-3 py-2 text-xs font-medium text-[#0F2419] bg-[#FAF7F2] border border-[#0F2419]/15 rounded-lg"
+              >
+                <option value="tiktok">TikTok (@urip.tani)</option>
+                <option value="instagram">Instagram (@urip.tani)</option>
+                <option value="youtube">YouTube (UripTani.Brebes)</option>
+              </select>
+            </label>
+
+            <label className="text-xs text-[#4A5D52] space-y-1">
+              <span>Handle Akun (Opsional)</span>
+              <input
+                type="text"
+                value={importHandle}
+                onChange={(e) => setImportHandle(e.target.value)}
+                placeholder={importPlatform === 'youtube' ? 'UripTani.Brebes' : '@urip.tani'}
+                className="w-full px-3 py-2 text-xs text-[#0F2419] bg-[#FAF7F2] border border-[#0F2419]/15 rounded-lg"
+              />
+            </label>
+
+            <label className="text-xs text-[#4A5D52] space-y-1">
+              <span>Total Followers Saat Ini (Opsional)</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={importFollowers}
+                onChange={(e) => setImportFollowers(e.target.value)}
+                placeholder="Contoh: 118400"
+                className="w-full px-3 py-2 text-xs text-[#0F2419] bg-[#FAF7F2] border border-[#0F2419]/15 rounded-lg"
+              />
+            </label>
+
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,.json,text/csv,application/json"
+                onChange={(e) => void handleFileUpload(e)}
+                className="hidden"
+                id="studio-csv-upload"
+              />
+              <label
+                htmlFor="studio-csv-upload"
+                className="w-full px-4 py-2 bg-[#2D6A4F] text-white text-xs font-semibold rounded-lg hover:bg-[#0F2419] cursor-pointer inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Pilih File CSV / JSON</span>
+              </label>
+            </div>
+          </div>
+
+          {importNote && (
+            <div className="p-3 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-xs text-[#065F46]">
+              {importNote}
+            </div>
+          )}
+          {importError && (
+            <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
+              {importError}
+            </div>
+          )}
+        </section>
+      )}
+
+      <ApiConnectionGuide
+        diagnostics={diagnostics}
+        connectingGoogleYouTube={connectingGoogleYouTube}
+        youtubeConnected={Boolean(youtubeDiag?.oauthConnected)}
+        onConnectYouTubeWithGoogle={onConnectYouTubeWithGoogle}
+      />
+
       {/* Sync History Logs */}
       <section className="bg-white border border-[#0F2419]/10 rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[#0F2419]/10">
           <h3 className="text-base font-bold font-display text-[#0F2419]">
-            Synchronization History ({dataMode === 'live' ? 'Live API' : 'Demo'})
+            Synchronization History ({dataMode === 'live' ? 'Live API & Studio' : 'Demo'})
           </h3>
         </div>
         {syncLogs.length === 0 ? (
           <div className="px-5 py-6 text-xs text-[#4A5D52]">
-            No live sync runs recorded yet. Connect at least one platform via OAuth and click Sync Now.
+            Belum ada riwayat sinkronisasi Live. Hubungkan platform via OAuth lalu klik Sync Now, atau unggah file CSV Studio di atas.
           </div>
         ) : (
           <div className="divide-y divide-[#0F2419]/8">
@@ -313,8 +546,8 @@ export function SettingsView({
             </div>
             <div className="text-[#4A5D52]">
               {isSignedIn
-                ? `Signed in as ${userEmail}. Saved strategies, analyst threads, and sync logs persist across sessions.`
-                : 'Sign in with Google to save custom AI strategies, analyst conversations, and account preferences to the cloud.'}
+                ? `Signed in as ${userEmail}. Connected account metadata, sync logs, saved strategies, and analyst threads persist across sessions.`
+                : 'Sign in with Google to save connected account metadata, sync logs, and custom preferences to the cloud.'}
             </div>
           </div>
           {isSignedIn ? (
@@ -338,7 +571,7 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* PostgreSQL-Ready Data Model Reference — Section 24 & 33.12 */}
+      {/* PostgreSQL-Ready Data Model Reference */}
       <section className="bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">

@@ -67,7 +67,7 @@ export async function probeGeminiLive(): Promise<{
     const resp = await withGeminiRetry(
       () =>
         ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
           contents: 'Reply with OK.',
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -163,7 +163,7 @@ export async function askUripTaniAnalyst(params: {
   history?: Array<{ role: 'user' | 'assistant'; body: string }>;
 }): Promise<{ answer: string; model: string }> {
   const ai = getGeminiClient();
-  const model = 'gemini-4-hydrogen';
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
 
   const systemInstruction = `You are UripTani AI Analyst, the senior social media & content intelligence strategist for UripTani (an Indonesian agriculture and livestock creator brand from Brebes, Central Java covering rice farming/sawah, red shallots/bawang merah, layer chickens/ayam petelur, farmer lifestyle, and practical farming education).
 
@@ -215,7 +215,7 @@ export async function generateContentStrategy(params: {
   model: string;
 }> {
   const ai = getGeminiClient();
-  const model = 'gemini-4-hydrogen';
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
 
   const prompt = `Generate a Next 7 Days publishing strategy (Monday, Wednesday, Friday) for UripTani based strictly on the historical performance, Content DNA, Audience Wants, and Underperforming patterns below.
 ${params.focusGoal ? `Creator focus request: ${params.focusGoal}` : ''}
@@ -345,7 +345,7 @@ export async function analyzeContentWithGemini(params: {
   }
 
   const ai = getGeminiClient();
-  const model = 'gemini-4-hydrogen';
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
 
   const response = await withGeminiRetry(() =>
     ai.models.generateContent({

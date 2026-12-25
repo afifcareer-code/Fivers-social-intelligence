@@ -7,6 +7,8 @@ import type {
 import {
   getAppUrl,
   getOAuthCallbackUri,
+  hasExplicitEncryptionKey,
+  isTokenExpired,
   readSessionFromCookie,
 } from './oauthHelpers';
 import { getOAuthConfigStatuses } from './oauthRegistry';
@@ -39,10 +41,19 @@ export function buildDiagnosticsReport(
       const tokenBundle = session?.tokens?.[platform];
       const connector = getConnector(platform);
       const envConfigured = cfg.configured;
-      const oauthConnected = Boolean(tokenBundle?.accessToken);
+      const hasToken = Boolean(tokenBundle?.accessToken);
+      const hasRefreshToken = Boolean(
+        tokenBundle?.refreshToken &&
+          (platform === 'instagram' ? cfg.configured : cfg.configured)
+      );
+      const expired = hasToken ? isTokenExpired(tokenBundle) : false;
+      const effectivelyExpired = expired && !hasRefreshToken;
+      const oauthConnected = hasToken && !effectivelyExpired;
 
       let state: LivePlatformDiagnostic['state'] = 'missing_env';
-      if (tokenBundle?.lastError) {
+      if (effectivelyExpired) {
+        state = 'token_expired';
+      } else if (tokenBundle?.lastError) {
         state = 'sync_error';
       } else if (oauthConnected && tokenBundle?.connectedHandle) {
         state = 'ready_synced';
@@ -51,6 +62,12 @@ export function buildDiagnosticsReport(
       } else if (envConfigured) {
         state = 'needs_oauth';
       }
+
+      const defaultExpiredError = effectivelyExpired
+        ? tokenBundle?.authMethod === 'google_popup'
+          ? 'Sesi Google Sign-In YouTube (~1 jam) telah berakhir. Klik "Sign in with Google (YouTube)" untuk menyambungkan ulang.'
+          : 'Token OAuth telah kedaluwarsa. Silakan klik Connect ulang.'
+        : null;
 
       return {
         platform,
@@ -61,14 +78,23 @@ export function buildDiagnosticsReport(
         connectedHandle: tokenBundle?.connectedHandle ?? null,
         callbackUrl: getOAuthCallbackUri(platform, appUrl),
         state,
-        lastError: tokenBundle?.lastError ?? null,
+        lastError: tokenBundle?.lastError ?? defaultExpiredError,
         apiLimitations: connector.getCapabilities().notes,
+        tokenExpiresAt:
+          typeof tokenBundle?.expiresAt === 'number'
+            ? new Date(tokenBundle.expiresAt).toISOString()
+            : null,
+        hasRefreshToken,
+        tokenExpired: effectivelyExpired,
+        authMethod: tokenBundle?.authMethod ?? null,
+        lastSyncedAt: tokenBundle?.lastSyncedAt ?? null,
       };
     }
   );
 
   return {
     checkedAt: new Date().toISOString(),
+    encryptionKeyConfigured: hasExplicitEncryptionKey(),
     geminiConfigured: geminiProbe ? geminiProbe.configured : geminiConfigured,
     geminiReachable: geminiProbe ? geminiProbe.reachable : null,
     geminiLatencyMs: geminiProbe ? geminiProbe.latencyMs : null,

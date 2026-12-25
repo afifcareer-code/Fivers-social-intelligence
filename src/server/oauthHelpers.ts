@@ -3,7 +3,7 @@ import type { Platform } from '../types/uripTani';
 
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_PENDING_STATES = 1000;
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 export interface PendingStateEntry {
   platform: Platform;
@@ -22,9 +22,12 @@ export interface PlatformTokenBundle {
   accessToken: string;
   refreshToken?: string;
   expiresAt?: number;
+  authMethod?: 'oauth_code' | 'google_popup';
   connectedHandle?: string;
   displayName?: string;
   connectedAt: string;
+  tokenRefreshedAt?: string;
+  lastSyncedAt?: string;
   lastError?: string | null;
 }
 
@@ -45,6 +48,14 @@ const rateBucket = (globalStore.__uriptaniRateBucket ??= new Map());
 export const STATE_COOKIE_NAME = 'uriptani_oauth_state_nonce';
 export const SESSION_COOKIE_NAME = 'uriptani_oauth_session';
 
+export function hasExplicitEncryptionKey(): boolean {
+  const tokenSecret = process.env['TOKEN_ENCRYPTION_KEY']?.trim();
+  const geminiKey = process.env['GEMINI_API_KEY']?.trim();
+  return Boolean(
+    tokenSecret || (geminiKey && geminiKey !== 'MY_GEMINI_API_KEY')
+  );
+}
+
 function getEncryptionKey(): Buffer {
   const tokenSecret = process.env['TOKEN_ENCRYPTION_KEY']?.trim();
   const geminiKey = process.env['GEMINI_API_KEY']?.trim();
@@ -54,10 +65,31 @@ function getEncryptionKey(): Buffer {
   if (seed) {
     return crypto.createHash('sha256').update(seed, 'utf8').digest();
   }
+  if (process.env['NODE_ENV'] !== 'production') {
+    return crypto
+      .createHash('sha256')
+      .update('uriptani-local-dev-session-key-v1', 'utf8')
+      .digest();
+  }
   if (!globalStore.__uriptaniEphemeralKey) {
     globalStore.__uriptaniEphemeralKey = crypto.randomBytes(32);
   }
   return globalStore.__uriptaniEphemeralKey;
+}
+
+export function isTokenExpired(bundle: PlatformTokenBundle | undefined): boolean {
+  if (!bundle?.accessToken) return true;
+  if (typeof bundle.expiresAt !== 'number') return false;
+  return bundle.expiresAt <= Date.now();
+}
+
+export function isTokenExpiringSoon(
+  bundle: PlatformTokenBundle | undefined,
+  bufferMs = 5 * 60 * 1000
+): boolean {
+  if (!bundle?.accessToken) return true;
+  if (typeof bundle.expiresAt !== 'number') return false;
+  return bundle.expiresAt - Date.now() <= bufferMs;
 }
 
 function encryptPayload(data: unknown): string {
@@ -111,6 +143,14 @@ export function getAppUrl(req?: Request): string {
   return 'http://localhost:3000';
 }
 
+export function isSecureRequest(req?: Request): boolean {
+  try {
+    return new URL(getAppUrl(req)).protocol === 'https:';
+  } catch {
+    return process.env['NODE_ENV'] === 'production';
+  }
+}
+
 export function getExpectedOrigin(req?: Request): string {
   return new URL(getAppUrl(req)).origin;
 }
@@ -141,6 +181,11 @@ export function checkRateLimit(ip: string, limit = 25, windowMs = 60_000): boole
   }
   timestamps.push(now);
   rateBucket.set(ip, timestamps);
+  rateBucket.forEach((vals, key) => {
+    if (vals.length === 0 || now - vals[vals.length - 1] > windowMs * 2) {
+      rateBucket.delete(key);
+    }
+  });
   return true;
 }
 
@@ -270,7 +315,7 @@ export const SESSION_COOKIE_OPTIONS = {
   sameSite: 'none' as const,
   partitioned: true,
   path: '/',
-  maxAge: 7 * 24 * 60 * 60,
+  maxAge: 30 * 24 * 60 * 60,
 };
 
 export const STATE_COOKIE_OPTIONS = {
@@ -281,6 +326,32 @@ export const STATE_COOKIE_OPTIONS = {
   path: '/api/oauth',
   maxAge: 10 * 60,
 };
+
+export function getSessionCookieOptions(req?: Request) {
+  if (isSecureRequest(req)) {
+    return SESSION_COOKIE_OPTIONS;
+  }
+  return {
+    httpOnly: true,
+    secure: false,
+    sameSite: 'lax' as const,
+    path: '/',
+    maxAge: 30 * 24 * 60 * 60,
+  };
+}
+
+export function getStateCookieOptions(req?: Request) {
+  if (isSecureRequest(req)) {
+    return STATE_COOKIE_OPTIONS;
+  }
+  return {
+    httpOnly: true,
+    secure: false,
+    sameSite: 'lax' as const,
+    path: '/api/oauth',
+    maxAge: 10 * 60,
+  };
+}
 
 export function renderOAuthCallbackHtml(
   success: boolean,

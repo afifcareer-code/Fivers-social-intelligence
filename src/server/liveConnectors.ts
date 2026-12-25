@@ -5,9 +5,9 @@ import type {
   Platform,
   SocialAccount,
 } from '../types/uripTani';
-import { computeEngagementRate } from '../utils/analyticsEngine';
+import { assignCrossPlatformGroups, computeEngagementRate } from '../utils/analyticsEngine';
 
-function formatWibDateTime(date: Date): string {
+export function formatWibDateTime(date: Date): string {
   const formatter = new Intl.DateTimeFormat('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -20,6 +20,28 @@ function formatWibDateTime(date: Date): string {
   return `${formatter.format(date).replace(',', '')} WIB`;
 }
 
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  async function runWorker() {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= items.length) break;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
 function parseIsoDurationSeconds(iso: string | undefined): number | null {
   if (!iso) return null;
   const match = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
@@ -30,7 +52,7 @@ function parseIsoDurationSeconds(iso: string | undefined): number | null {
   return hours * 3600 + minutes * 60 + seconds;
 }
 
-function inferBasicPillar(text: string): ParentPillar {
+export function inferBasicPillar(text: string): ParentPillar {
   const lower = text.toLowerCase();
   if (lower.includes('ayam') || lower.includes('telur') || lower.includes('pakan') || lower.includes('kandang')) {
     return 'Livestock';
@@ -41,19 +63,19 @@ function inferBasicPillar(text: string): ParentPillar {
   if (lower.includes('pov') || lower.includes('pagi') || lower.includes('desa')) {
     return 'Farmer Lifestyle';
   }
-  if (lower.includes('tips') || lower.includes('cara') || lower.includes('mitos')) {
+  if (lower.includes('tips') || lower.includes('cara') || lower.includes('mitos') || lower.includes('panduan') || lower.includes('tutorial')) {
     return 'Educational';
   }
   return 'Agriculture';
 }
 
-function inferBasicHookType(title: string): 'Question' | 'Problem' | 'POV' | 'Statement' {
+export function inferBasicHookType(title: string): 'Question' | 'Problem' | 'POV' | 'Statement' {
   const trimmed = title.trim();
-  if (trimmed.includes('?') || /^(kenapa|berapa|bagaimana|apa|gimana)/i.test(trimmed)) {
+  if (trimmed.includes('?') || /^(kenapa|berapa|bagaimana|apa|gimana|kapan|siapa|mengapa|why|how|what)/i.test(trimmed)) {
     return 'Question';
   }
   if (/^pov/i.test(trimmed)) return 'POV';
-  if (/(cara|tips|solusi|hindari|jangan)/i.test(trimmed)) return 'Problem';
+  if (/(cara|tips|solusi|hindari|jangan|awas|masalah|rugi|gagal)/i.test(trimmed)) return 'Problem';
   return 'Statement';
 }
 
@@ -64,18 +86,138 @@ function classifyCommentIntent(body: string): {
 } {
   const lower = body.toLowerCase();
   const isQuestion = body.includes('?') || /(berapa|gimana|bagaimana|kenapa|apa|kapan|dimana|boleh)/i.test(lower);
-  let theme = 'General Farming';
+  const isRequest = /(tolong bahas|request|bikinin|spill|lanjut part)/i.test(lower);
+  let theme = 'General Discussion';
   if (lower.includes('pakan') || lower.includes('jagung')) theme = 'Harga & Formula Pakan';
   else if (lower.includes('telur') || lower.includes('panen')) theme = 'Produksi & Panen';
-  else if (lower.includes('modal') || lower.includes('biaya') || lower.includes('untung')) theme = 'Modal & Ekonomi';
-  else if (lower.includes('bawang') || lower.includes('hama') || lower.includes('trotol')) theme = 'Budidaya & Hama';
+  else if (lower.includes('modal') || lower.includes('biaya') || lower.includes('untung') || lower.includes('harga')) theme = 'Modal & Ekonomi';
+  else if (lower.includes('bawang') || lower.includes('hama') || lower.includes('trotol') || lower.includes('pupuk')) theme = 'Budidaya & Hama';
   else if (lower.includes('kandang')) theme = 'Kandang & Teknis';
 
+  const isNegative = /(mahal|rugi|susah|gagal|bohong|hoax)/i.test(lower);
+  const isPositive = /(mantap|keren|terima kasih|makasih|bermanfaat|membantu|sukses|jos)/i.test(lower);
+
   return {
-    intent: isQuestion ? 'question' : 'positive',
-    sentiment: 'neutral',
+    intent: isRequest ? 'request' : isQuestion ? 'question' : isNegative ? 'pain_point' : 'positive',
+    sentiment: isNegative ? 'negative' : isPositive ? 'positive' : 'neutral',
     theme,
   };
+}
+
+interface YouTubeVideoAnalyticsRow {
+  views?: number;
+  watchTimeSec?: number;
+  avgViewDurationSec?: number;
+  avgViewPct?: number;
+  shares?: number;
+  netSubscribers?: number;
+}
+
+async function fetchYouTubeAnalyticsReport(
+  accessToken: string,
+  videoIds: string[],
+  earliestPublishedIso?: string
+): Promise<{
+  byVideoId: Map<string, YouTubeVideoAnalyticsRow>;
+  analyticsActive: boolean;
+  note: string | null;
+}> {
+  const byVideoId = new Map<string, YouTubeVideoAnalyticsRow>();
+  if (videoIds.length === 0) {
+    return { byVideoId, analyticsActive: false, note: null };
+  }
+
+  try {
+    const endDate = new Date().toISOString().slice(0, 10);
+    const threeYearsAgo = new Date(Date.now() - 3 * 365 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const rawEarliest = earliestPublishedIso ? earliestPublishedIso.slice(0, 10) : threeYearsAgo;
+    const startDate = rawEarliest < '2015-01-01' ? threeYearsAgo : rawEarliest < threeYearsAgo ? threeYearsAgo : rawEarliest;
+
+    const params = new URLSearchParams({
+      ids: 'channel==MINE',
+      startDate: startDate <= endDate ? startDate : threeYearsAgo,
+      endDate,
+      dimensions: 'video',
+      metrics:
+        'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,shares,subscribersGained,subscribersLost',
+      filters: `video==${videoIds.slice(0, 50).join(',')}`,
+      maxResults: '50',
+    });
+
+    const resp = await fetch(
+      `https://youtubeanalytics.googleapis.com/v2/reports?${params.toString()}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    const json = (await resp.json()) as {
+      columnHeaders?: Array<{ name?: string }>;
+      rows?: Array<Array<string | number>>;
+      error?: { message?: string };
+    };
+
+    if (!resp.ok) {
+      return {
+        byVideoId,
+        analyticsActive: false,
+        note: json.error?.message
+          ? `YouTube Analytics API note: ${json.error.message}`
+          : 'YouTube Analytics API report scope unavailable; showing Data API v3 metrics.',
+      };
+    }
+
+    const colIndex = new Map<string, number>();
+    (json.columnHeaders ?? []).forEach((col, idx) => {
+      if (col.name) colIndex.set(col.name, idx);
+    });
+
+    const vidIdx = colIndex.get('video');
+    if (vidIdx === undefined) {
+      return { byVideoId, analyticsActive: true, note: null };
+    }
+
+    for (const row of json.rows ?? []) {
+      const videoId = String(row[vidIdx] ?? '');
+      if (!videoId) continue;
+
+      const getNum = (name: string): number | undefined => {
+        const idx = colIndex.get(name);
+        if (idx === undefined || row[idx] === undefined || row[idx] === null) return undefined;
+        const n = Number(row[idx]);
+        return Number.isFinite(n) ? n : undefined;
+      };
+
+      const estMinutes = getNum('estimatedMinutesWatched');
+      const avgDur = getNum('averageViewDuration');
+      const avgPct = getNum('averageViewPercentage');
+      const shares = getNum('shares');
+      const subGained = getNum('subscribersGained');
+      const subLost = getNum('subscribersLost');
+
+      byVideoId.set(videoId, {
+        views: getNum('views'),
+        watchTimeSec: estMinutes !== undefined ? Math.round(estMinutes * 60) : undefined,
+        avgViewDurationSec: avgDur !== undefined ? Number(avgDur.toFixed(1)) : undefined,
+        avgViewPct:
+          avgPct !== undefined
+            ? Number(Math.min(100, Math.max(0, avgPct)).toFixed(1))
+            : undefined,
+        shares: shares !== undefined ? Math.round(shares) : undefined,
+        netSubscribers:
+          subGained !== undefined || subLost !== undefined
+            ? Math.round((subGained ?? 0) - (subLost ?? 0))
+            : undefined,
+      });
+    }
+
+    return { byVideoId, analyticsActive: true, note: null };
+  } catch {
+    return {
+      byVideoId,
+      analyticsActive: false,
+      note: 'YouTube Analytics API unreachable; fell back to YouTube Data API v3.',
+    };
+  }
 }
 
 export interface LiveFetchResult {
@@ -87,7 +229,7 @@ export interface LiveFetchResult {
 
 export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<LiveFetchResult> {
   const now = new Date();
-  const nextSync = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const nextSync = new Date(now.getTime() + 15 * 60 * 1000);
 
   const channelResp = await fetch(
     'https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails&mine=true',
@@ -133,7 +275,7 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
       supportsRetention: false,
       supportsComments: true,
       supportsFollowerAttribution: false,
-      notes: 'Live YouTube Data API v3 connected. Reach, saves, and curve retention are null unless YouTube Analytics report scopes return data.',
+      notes: 'Live YouTube Data API v3 connected.',
     },
   };
 
@@ -146,8 +288,9 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
     };
   }
 
+  // Pull up to 50 latest uploads in a single page for rich 30d/90d history
   const plResp = await fetch(
-    `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=15&playlistId=${encodeURIComponent(uploadsPlaylist)}`,
+    `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=${encodeURIComponent(uploadsPlaylist)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
   const plJson = (await plResp.json()) as {
@@ -183,7 +326,7 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
         description?: string;
         publishedAt?: string;
         tags?: string[];
-        thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
+        thumbnails?: { maxres?: { url?: string }; high?: { url?: string }; medium?: { url?: string } };
       };
       statistics?: {
         viewCount?: string;
@@ -199,17 +342,49 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
     throw new Error(vidJson.error?.message || `YouTube videos API returned ${vidResp.status}`);
   }
 
-  const items: ContentItem[] = (vidJson.items ?? []).map((v) => {
+  const rawVideos = vidJson.items ?? [];
+  const earliestPub = rawVideos.reduce<string | undefined>((min, v) => {
+    const pub = v.snippet?.publishedAt;
+    if (!pub) return min;
+    return !min || pub < min ? pub : min;
+  }, undefined);
+
+  // Enrich with YouTube Analytics API v2 (retention, watch time, shares, subscriber attribution)
+  const ytAnalytics = await fetchYouTubeAnalyticsReport(accessToken, videoIds, earliestPub);
+
+  account.apiCapabilities = {
+    supportsReach: false,
+    supportsSaves: false,
+    supportsRetention: ytAnalytics.analyticsActive,
+    supportsComments: true,
+    supportsFollowerAttribution: ytAnalytics.analyticsActive,
+    notes: ytAnalytics.analyticsActive
+      ? 'Live YouTube Data API v3 + YouTube Analytics API v2 active (views, likes, comments, shares, watch time, retention %, & net subscribers).'
+      : `Live YouTube Data API v3 active. ${ytAnalytics.note ?? 'Enable YouTube Analytics API in Google Cloud Console to unlock retention %, shares, and subscriber attribution.'}`,
+  };
+
+  const items: ContentItem[] = rawVideos.map((v) => {
     const title = v.snippet?.title || 'Untitled Video';
     const desc = v.snippet?.description || '';
     const duration = parseIsoDurationSeconds(v.contentDetails?.duration);
-    const views = v.statistics?.viewCount !== undefined ? Number(v.statistics.viewCount) : null;
+    const reportRow = ytAnalytics.byVideoId.get(v.id);
+
+    const views =
+      v.statistics?.viewCount !== undefined
+        ? Number(v.statistics.viewCount)
+        : (reportRow?.views ?? null);
     const likes = v.statistics?.likeCount !== undefined ? Number(v.statistics.likeCount) : null;
     const comments = v.statistics?.commentCount !== undefined ? Number(v.statistics.commentCount) : null;
+    const shares = reportRow?.shares ?? null;
+    const watchTime = reportRow?.watchTimeSec ?? null;
+    const averageWatchDuration = reportRow?.avgViewDurationSec ?? null;
+    const retentionRate = reportRow?.avgViewPct ?? null;
+    const followerChange = reportRow?.netSubscribers ?? null;
+
     const er = computeEngagementRate({
       likes,
       comments,
-      shares: null,
+      shares,
       saves: null,
       reach: null,
       views,
@@ -229,25 +404,34 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
       description: desc,
       contentType: isShort ? 'YouTube Shorts' : 'Long Video',
       publishedAt: v.snippet?.publishedAt || now.toISOString(),
-      url: `https://www.youtube.com/watch?v=${v.id}`,
-      thumbnailUrl: v.snippet?.thumbnails?.high?.url || v.snippet?.thumbnails?.medium?.url || '',
+      url: isShort
+        ? `https://www.youtube.com/shorts/${v.id}`
+        : `https://www.youtube.com/watch?v=${v.id}`,
+      thumbnailUrl:
+        v.snippet?.thumbnails?.high?.url ||
+        v.snippet?.thumbnails?.maxres?.url ||
+        v.snippet?.thumbnails?.medium?.url ||
+        '',
       mediaUrl: null,
       duration,
       views,
       likes,
       comments,
-      shares: null,
+      shares,
       saves: null,
       reach: null,
       impressions: null,
-      watchTime: null,
-      averageWatchDuration: null,
-      retentionRate: null,
+      watchTime,
+      averageWatchDuration,
+      retentionRate,
       completionRate: null,
-      followerChange: null,
+      followerChange,
       engagementRate: er.rate,
       engagementFormula: er.formula,
-      hashtags: (v.snippet?.tags ?? []).slice(0, 8).map((t) => `#${t.replace(/\s+/g, '')}`),
+      hashtags: [
+        ...(desc.match(/#[\w]+/g) ?? []),
+        ...(v.snippet?.tags ?? []).slice(0, 8).map((t) => `#${t.replace(/\s+/g, '')}`),
+      ].slice(0, 12),
       mentions: [],
       analyzed: false,
       analysisVersion: null,
@@ -275,8 +459,10 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
         structure: {
           hook: title,
           problem: null,
-          context: 'Fetched live from YouTube Data API v3',
-          explanation: desc.slice(0, 140) || 'Run Gemini Analysis in Content Detail for deep breakdown.',
+          context: ytAnalytics.analyticsActive
+            ? 'Fetched live from YouTube Data API v3 + Analytics API v2'
+            : 'Fetched live from YouTube Data API v3',
+          explanation: desc.slice(0, 140) || 'First-party YouTube telemetry ingested.',
           demonstration: null,
           story: null,
           payoff: 'First-party YouTube metrics',
@@ -304,25 +490,27 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
           speechPacing: 'Moderate',
           tone: 'Authentic',
         },
-        aiVerdict: 'Live first-party YouTube Data API v3 record. Click "Re-analyze" for deep Gemini diagnostic breakdown.',
-        whatToRepeat: ['Monitor live view velocity and comment questions'],
-        whatToImprove: ['Run Gemini single-video analysis for hook and pacing diagnostics'],
-        analysisVersion: 'live-metadata-v1',
-        model: 'youtube-data-api-v3',
+        aiVerdict: ytAnalytics.analyticsActive
+          ? 'Live YouTube Data + Analytics API v2 record (includes retention & subscriber attribution).'
+          : 'Live first-party YouTube Data API v3 record.',
+        whatToRepeat: ['Monitor live view velocity, retention, and comment questions'],
+        whatToImprove: ['Compare performance against platform median'],
+        analysisVersion: 'live-metadata-v2',
+        model: ytAnalytics.analyticsActive ? 'youtube-analytics-api-v2' : 'youtube-data-api-v3',
         analyzedAt: now.toISOString(),
       },
     };
   });
 
-  // Fetch recent comment threads on top 3 videos
-  const commentsList: AudienceComment[] = [];
-  for (const item of items.slice(0, 3)) {
+  // Fetch recent comment threads on top 8 videos concurrently
+  const commentBatches = await mapWithConcurrency(items.slice(0, 8), 4, async (item) => {
+    const perVideo: AudienceComment[] = [];
     try {
       const cResp = await fetch(
-        `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&maxResults=10&videoId=${encodeURIComponent(item.platformContentId)}`,
+        `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&maxResults=15&videoId=${encodeURIComponent(item.platformContentId)}`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
-      if (!cResp.ok) continue;
+      if (!cResp.ok) return perVideo;
       const cJson = (await cResp.json()) as {
         items?: Array<{
           id: string;
@@ -342,7 +530,7 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
         const sn = thread.snippet?.topLevelComment?.snippet;
         if (!sn?.textOriginal) continue;
         const classified = classifyCommentIntent(sn.textOriginal);
-        commentsList.push({
+        perVideo.push({
           id: `live_yt_c_${thread.id}`,
           contentId: item.id,
           contentTitle: item.title,
@@ -360,22 +548,42 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
     } catch {
       // Comments may be disabled on individual videos
     }
-  }
+    return perVideo;
+  });
+
+  const commentsList = commentBatches.flat();
+  const analyticsBadge = ytAnalytics.analyticsActive
+    ? ' (including YouTube Analytics retention & subscriber metrics)'
+    : '';
 
   return {
     account,
     items,
     comments: commentsList,
-    message: `Fetched ${items.length} real videos and ${commentsList.length} comment threads from YouTube (${handle}).`,
+    message: `Fetched ${items.length} videos${analyticsBadge} and ${commentsList.length} comments from YouTube (${handle}).`,
   };
+}
+
+interface TikTokVideoRaw {
+  id: string;
+  title?: string;
+  video_description?: string;
+  duration?: number;
+  cover_image_url?: string;
+  share_url?: string;
+  create_time?: number;
+  like_count?: number;
+  comment_count?: number;
+  share_count?: number;
+  view_count?: number;
 }
 
 export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<LiveFetchResult> {
   const now = new Date();
-  const nextSync = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const nextSync = new Date(now.getTime() + 15 * 60 * 1000);
 
   const userResp = await fetch(
-    'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,username,follower_count',
+    'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,username,follower_count,likes_count,video_count',
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
   const userJson = (await userResp.json()) as {
@@ -386,6 +594,8 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
         display_name?: string;
         avatar_url?: string;
         follower_count?: number;
+        likes_count?: number;
+        video_count?: number;
       };
     };
     error?: { code?: string; message?: string };
@@ -415,45 +625,58 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
       supportsRetention: false,
       supportsComments: false,
       supportsFollowerAttribution: false,
-      notes: 'Live TikTok Display API v2 connected. Unique reach, saves, retention, and comment threads are not exposed by Display API v2.',
+      notes:
+        'Live TikTok Display API v2 connected. Unique reach, saves, retention, and comment text threads are not exposed by Display API v2 (can be enriched via TikTok Studio CSV import).',
     },
   };
 
-  const vidResp = await fetch(
-    'https://open.tiktokapis.com/v2/video/list/?fields=id,title,video_description,duration,cover_image_url,share_url,create_time,like_count,comment_count,share_count,view_count',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ max_count: 15 }),
-    }
-  );
-  const vidJson = (await vidResp.json()) as {
-    data?: {
-      videos?: Array<{
-        id: string;
-        title?: string;
-        video_description?: string;
-        duration?: number;
-        cover_image_url?: string;
-        share_url?: string;
-        create_time?: number;
-        like_count?: number;
-        comment_count?: number;
-        share_count?: number;
-        view_count?: number;
-      }>;
+  // Paginate up to 50 videos (max 20 per TikTok Display API page)
+  const rawVideos: TikTokVideoRaw[] = [];
+  let cursor: number | undefined;
+  for (let page = 0; page < 3 && rawVideos.length < 50; page++) {
+    const bodyPayload: Record<string, number> = {
+      max_count: Math.min(20, 50 - rawVideos.length),
     };
-    error?: { code?: string; message?: string };
-  };
+    if (cursor !== undefined) {
+      bodyPayload.cursor = cursor;
+    }
 
-  if (!vidResp.ok) {
-    throw new Error(vidJson.error?.message || `TikTok video.list API returned ${vidResp.status}`);
+    const vidResp = await fetch(
+      'https://open.tiktokapis.com/v2/video/list/?fields=id,title,video_description,duration,cover_image_url,share_url,create_time,like_count,comment_count,share_count,view_count',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(bodyPayload),
+      }
+    );
+    const vidJson = (await vidResp.json()) as {
+      data?: {
+        videos?: TikTokVideoRaw[];
+        cursor?: number;
+        has_more?: boolean;
+      };
+      error?: { code?: string; message?: string };
+    };
+
+    if (!vidResp.ok) {
+      if (page === 0) {
+        throw new Error(vidJson.error?.message || `TikTok video.list API returned ${vidResp.status}`);
+      }
+      break;
+    }
+
+    const batch = vidJson.data?.videos ?? [];
+    rawVideos.push(...batch);
+    if (!vidJson.data?.has_more || vidJson.data?.cursor === undefined || batch.length === 0) {
+      break;
+    }
+    cursor = vidJson.data.cursor;
   }
 
-  const items: ContentItem[] = (vidJson.data?.videos ?? []).map((v) => {
+  const items: ContentItem[] = rawVideos.map((v) => {
     const title = v.title || v.video_description?.slice(0, 80) || 'TikTok Video';
     const desc = v.video_description || '';
     const views = v.view_count ?? null;
@@ -502,7 +725,7 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
       engagementRate: er.rate,
       engagementFormula: er.formula,
       hashtags: desc.match(/#[\w]+/g) ?? [],
-      mentions: [],
+      mentions: desc.match(/@[\w.]+/g) ?? [],
       analyzed: false,
       analysisVersion: null,
       analysis: {
@@ -530,7 +753,7 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
           hook: title,
           problem: null,
           context: 'Fetched live from TikTok Display API v2',
-          explanation: desc.slice(0, 140) || 'Run Gemini Analysis in Content Detail for deep breakdown.',
+          explanation: desc.slice(0, 140) || 'First-party TikTok metrics ingested.',
           demonstration: null,
           story: null,
           payoff: 'First-party TikTok metrics',
@@ -558,10 +781,10 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
           speechPacing: 'Moderate',
           tone: 'Authentic',
         },
-        aiVerdict: 'Live first-party TikTok Display API v2 record. Click "Re-analyze" for Gemini diagnostics.',
-        whatToRepeat: ['Monitor live view & share rate'],
-        whatToImprove: ['Run Gemini single-video analysis for hook diagnostics'],
-        analysisVersion: 'live-metadata-v1',
+        aiVerdict: 'Live first-party TikTok Display API v2 record.',
+        whatToRepeat: ['Monitor live view & share velocity'],
+        whatToImprove: ['Import TikTok Studio CSV if you want saves & retention %'],
+        analysisVersion: 'live-metadata-v2',
         model: 'tiktok-display-api-v2',
         analyzedAt: now.toISOString(),
       },
@@ -572,16 +795,16 @@ export async function fetchTikTokLiveSnapshot(accessToken: string): Promise<Live
     account,
     items,
     comments: [],
-    message: `Fetched ${items.length} real videos from TikTok (${handle}). Comments API unavailable in Display API v2.`,
+    message: `Fetched ${items.length} real videos from TikTok (${handle}).`,
   };
 }
 
 export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<LiveFetchResult> {
   const now = new Date();
-  const nextSync = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const nextSync = new Date(now.getTime() + 15 * 60 * 1000);
 
   const pagesResp = await fetch(
-    `https://graph.facebook.com/v20.0/me/accounts?fields=instagram_business_account{id,username,name,profile_picture_url,followers_count}&access_token=${encodeURIComponent(accessToken)}`
+    `https://graph.facebook.com/v20.0/me/accounts?fields=instagram_business_account{id,username,name,profile_picture_url,followers_count,media_count}&access_token=${encodeURIComponent(accessToken)}`
   );
   const pagesJson = (await pagesResp.json()) as {
     data?: Array<{
@@ -591,6 +814,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
         name?: string;
         profile_picture_url?: string;
         followers_count?: number;
+        media_count?: number;
       };
     }>;
     error?: { message?: string };
@@ -625,18 +849,20 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
       supportsRetention: false,
       supportsComments: true,
       supportsFollowerAttribution: false,
-      notes: 'Live Instagram Graph API v20.0 connected. Retention curve is null (not provided by Graph API).',
+      notes:
+        'Live Instagram Graph API v20.0 connected (reach, views, likes, comments, saves, shares, & Reels average watch time).',
     },
   };
 
   const mediaResp = await fetch(
-    `https://graph.facebook.com/v20.0/${encodeURIComponent(ig.id)}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=15&access_token=${encodeURIComponent(accessToken)}`
+    `https://graph.facebook.com/v20.0/${encodeURIComponent(ig.id)}/media?fields=id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=50&access_token=${encodeURIComponent(accessToken)}`
   );
   const mediaJson = (await mediaResp.json()) as {
     data?: Array<{
       id: string;
       caption?: string;
       media_type?: string;
+      media_product_type?: string;
       media_url?: string;
       thumbnail_url?: string;
       permalink?: string;
@@ -651,29 +877,61 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     throw new Error(mediaJson.error?.message || `Instagram media API returned ${mediaResp.status}`);
   }
 
-  const items: ContentItem[] = [];
-  const commentsList: AudienceComment[] = [];
+  const rawMedia = mediaJson.data ?? [];
 
-  for (const m of mediaJson.data ?? []) {
+  // Fetch per-media insights concurrently (concurrency 6)
+  const items: ContentItem[] = await mapWithConcurrency(rawMedia, 6, async (m) => {
     let reach: number | null = null;
     let saves: number | null = null;
     let shares: number | null = null;
     let views: number | null = null;
+    let averageWatchDuration: number | null = null;
+    let watchTime: number | null = null;
+
+    const isReelOrVideo =
+      m.media_product_type === 'REELS' || m.media_type === 'VIDEO';
+    const primaryMetrics = isReelOrVideo
+      ? 'reach,saved,shares,views,ig_reels_avg_watch_time,ig_reels_video_view_total_time'
+      : 'reach,saved,shares,views';
+
+    const applyInsightsPayload = (
+      data?: Array<{ name: string; values?: Array<{ value?: number }> }>
+    ) => {
+      for (const metric of data ?? []) {
+        const val = metric.values?.[0]?.value ?? null;
+        if (typeof val !== 'number') continue;
+        if (metric.name === 'reach') reach = val;
+        if (metric.name === 'saved') saves = val;
+        if (metric.name === 'shares') shares = val;
+        if (metric.name === 'views' || metric.name === 'plays') views = val;
+        if (metric.name === 'ig_reels_avg_watch_time') {
+          averageWatchDuration = Number((val / 1000).toFixed(1));
+        }
+        if (metric.name === 'ig_reels_video_view_total_time') {
+          watchTime = Math.round(val / 1000);
+        }
+      }
+    };
 
     try {
       const insResp = await fetch(
-        `https://graph.facebook.com/v20.0/${encodeURIComponent(m.id)}/insights?metric=reach,saved,shares,views&access_token=${encodeURIComponent(accessToken)}`
+        `https://graph.facebook.com/v20.0/${encodeURIComponent(m.id)}/insights?metric=${primaryMetrics}&access_token=${encodeURIComponent(accessToken)}`
       );
       if (insResp.ok) {
         const insJson = (await insResp.json()) as {
           data?: Array<{ name: string; values?: Array<{ value?: number }> }>;
         };
-        for (const metric of insJson.data ?? []) {
-          const val = metric.values?.[0]?.value ?? null;
-          if (metric.name === 'reach') reach = val;
-          if (metric.name === 'saved') saves = val;
-          if (metric.name === 'shares') shares = val;
-          if (metric.name === 'views') views = val;
+        applyInsightsPayload(insJson.data);
+      } else {
+        // Fallback for older media types where reel watch time or views metric is unsupported
+        const fallbackResp = await fetch(
+          `https://graph.facebook.com/v20.0/${encodeURIComponent(m.id)}/insights?metric=reach,saved,shares&access_token=${encodeURIComponent(accessToken)}`
+        );
+        if (fallbackResp.ok) {
+          const fbJson = (await fallbackResp.json()) as {
+            data?: Array<{ name: string; values?: Array<{ value?: number }> }>;
+          };
+          applyInsightsPayload(fbJson.data);
         }
       }
     } catch {
@@ -681,7 +939,9 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     }
 
     const caption = m.caption || '';
-    const title = caption.split('\n')[0]?.slice(0, 80) || `Instagram ${m.media_type || 'Post'}`;
+    const title =
+      caption.split('\n')[0]?.slice(0, 80) ||
+      `Instagram ${m.media_type === 'CAROUSEL_ALBUM' ? 'Carousel' : 'Reels'}`;
     const likes = m.like_count ?? null;
     const comments = m.comments_count ?? null;
     const er = computeEngagementRate({
@@ -694,8 +954,9 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     });
     const pillar = inferBasicPillar(caption);
     const hookType = inferBasicHookType(title);
+    const contentType = m.media_type === 'CAROUSEL_ALBUM' ? 'Carousel' : 'Reels';
 
-    items.push({
+    return {
       id: `live_ig_${m.id}`,
       platform: 'instagram',
       platformContentId: m.id,
@@ -704,7 +965,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
       title,
       caption,
       description: caption,
-      contentType: m.media_type === 'CAROUSEL_ALBUM' ? 'Carousel' : 'Reels',
+      contentType,
       publishedAt: m.timestamp || now.toISOString(),
       url: m.permalink || 'https://www.instagram.com',
       thumbnailUrl: m.thumbnail_url || m.media_url || '',
@@ -717,22 +978,22 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
       saves,
       reach,
       impressions: null,
-      watchTime: null,
-      averageWatchDuration: null,
+      watchTime,
+      averageWatchDuration,
       retentionRate: null,
       completionRate: null,
       followerChange: null,
       engagementRate: er.rate,
       engagementFormula: er.formula,
       hashtags: caption.match(/#[\w]+/g) ?? [],
-      mentions: [],
+      mentions: caption.match(/@[\w.]+/g) ?? [],
       analyzed: false,
       analysisVersion: null,
       analysis: {
         parentPillar: pillar,
         contentPillar: pillar,
         topic: title,
-        format: m.media_type === 'CAROUSEL_ALBUM' ? 'Carousel' : 'Reels',
+        format: contentType,
         hookType,
         hookText: title,
         durationCategory: '15-30 seconds',
@@ -744,7 +1005,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
           hook: title,
           problem: null,
           context: 'Fetched live from Instagram Graph API v20.0',
-          explanation: caption.slice(0, 140) || 'Run Gemini Analysis in Content Detail for deep breakdown.',
+          explanation: caption.slice(0, 140) || 'First-party Instagram Graph metrics ingested.',
           demonstration: null,
           story: null,
           payoff: 'First-party Instagram metrics',
@@ -772,22 +1033,24 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
           speechPacing: 'Moderate',
           tone: 'Authentic',
         },
-        aiVerdict: 'Live first-party Instagram Graph API record. Click "Re-analyze" for Gemini diagnostics.',
-        whatToRepeat: ['Monitor reach-based ER and saves'],
-        whatToImprove: ['Run Gemini single-video analysis for hook diagnostics'],
-        analysisVersion: 'live-metadata-v1',
+        aiVerdict: 'Live first-party Instagram Graph API v20.0 record.',
+        whatToRepeat: ['Monitor reach-based Engagement Rate and save ratio'],
+        whatToImprove: ['Compare save-to-reach conversion across formats'],
+        analysisVersion: 'live-metadata-v2',
         model: 'instagram-graph-api-v20',
         analyzedAt: now.toISOString(),
       },
-    });
-  }
+    };
+  });
 
-  for (const item of items.slice(0, 3)) {
+  // Fetch comments across top 8 posts concurrently
+  const commentBatches = await mapWithConcurrency(items.slice(0, 8), 4, async (item) => {
+    const perPost: AudienceComment[] = [];
     try {
       const cResp = await fetch(
-        `https://graph.facebook.com/v20.0/${encodeURIComponent(item.platformContentId)}/comments?fields=id,text,username,timestamp,like_count&limit=10&access_token=${encodeURIComponent(accessToken)}`
+        `https://graph.facebook.com/v20.0/${encodeURIComponent(item.platformContentId)}/comments?fields=id,text,username,timestamp,like_count&limit=15&access_token=${encodeURIComponent(accessToken)}`
       );
-      if (!cResp.ok) continue;
+      if (!cResp.ok) return perPost;
       const cJson = (await cResp.json()) as {
         data?: Array<{
           id: string;
@@ -800,7 +1063,7 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
       for (const c of cJson.data ?? []) {
         if (!c.text) continue;
         const classified = classifyCommentIntent(c.text);
-        commentsList.push({
+        perPost.push({
           id: `live_ig_c_${c.id}`,
           contentId: item.id,
           contentTitle: item.title,
@@ -818,7 +1081,10 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     } catch {
       // Ignore per-media comment permission edge cases
     }
-  }
+    return perPost;
+  });
+
+  const commentsList = commentBatches.flat();
 
   return {
     account,
@@ -827,3 +1093,5 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
     message: `Fetched ${items.length} real media posts and ${commentsList.length} comments from Instagram (${handle}).`,
   };
 }
+
+export { assignCrossPlatformGroups };

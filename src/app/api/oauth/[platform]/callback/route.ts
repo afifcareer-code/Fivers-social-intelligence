@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   SESSION_COOKIE_NAME,
-  SESSION_COOKIE_OPTIONS,
   STATE_COOKIE_NAME,
   consumeOAuthState,
   getAppUrl,
+  getSessionCookieOptions,
+  getStateCookieOptions,
   renderOAuthCallbackHtml,
   upsertPlatformTokenInSession,
 } from '@/src/server/oauthHelpers';
@@ -36,11 +37,8 @@ export async function GET(
 
   const clearState = (res: NextResponse) => {
     res.cookies.set(STATE_COOKIE_NAME, '', {
-      path: '/api/oauth',
+      ...getStateCookieOptions(req),
       maxAge: 0,
-      httpOnly: true,
-      secure: true,
-      sameSite: 'none',
     });
     return res;
   };
@@ -63,12 +61,13 @@ export async function GET(
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt,
+      authMethod: 'oauth_code',
       connectedAt: new Date().toISOString(),
       lastError: null,
     });
 
     const res = htmlResponse(renderOAuthCallbackHtml(true, platform), 200);
-    res.cookies.set(SESSION_COOKIE_NAME, cookieValue, SESSION_COOKIE_OPTIONS);
+    res.cookies.set(SESSION_COOKIE_NAME, cookieValue, getSessionCookieOptions(req));
     return clearState(res);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'OAuth token exchange failed';

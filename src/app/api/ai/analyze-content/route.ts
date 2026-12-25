@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { analyzeContentWithGemini } from '@/src/server/geminiService';
+import { checkRateLimit, getClientIp } from '@/src/server/oauthHelpers';
 import type { ContentItem } from '@/src/types/uripTani';
 
 export async function POST(req: NextRequest) {
+  const clientIp = getClientIp(req);
+  if (!checkRateLimit(clientIp)) {
+    return NextResponse.json(
+      { error: 'Rate limit reached. Please wait before analyzing more items.' },
+      { status: 429 }
+    );
+  }
+
   let body: {
     item?: ContentItem;
     targetVersion?: unknown;

@@ -14,7 +14,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { Menu, RefreshCw } from 'lucide-react';
+import { Clock, Menu, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AiAnalystView,
@@ -96,7 +96,18 @@ import {
   detectUnderperformingContent,
 } from './utils/analyticsEngine';
 import { platformLabel } from './utils/formatters';
+import {
+  clearPersistedPlatformData,
+  formatSyncFreshness,
+  isSnapshotStale,
+  loadPersistedLiveSnapshot,
+  savePersistedLiveSnapshot,
+} from './utils/liveStorage';
 import { launchPlatformOAuthPopup } from './utils/oauthPopup';
+import {
+  mergePlatformContentItems,
+  parseStudioAnalyticsCsv,
+} from './utils/studioCsvImporter';
 
 const INITIAL_DEMO_ANALYST_MESSAGES: AnalystMessage[] = [
   {
@@ -112,7 +123,7 @@ const INITIAL_LIVE_ANALYST_MESSAGES: AnalystMessage[] = [
   {
     id: 'msg_welcome_live',
     role: 'assistant',
-    body: 'Mode Data Live aktif. Hubungkan akun TikTok, Instagram, atau YouTube via OAuth lalu sinkronkan agar AI Analyst menganalisis performa nyatamu.',
+    body: 'Mode Data Live aktif. Hubungkan akun TikTok, Instagram, atau YouTube via OAuth (atau impor CSV Studio) lalu sinkronkan agar seluruh metrik analitik terbarui.',
     evidenceCount: 0,
     timestamp: 'Now',
   },
@@ -120,29 +131,54 @@ const INITIAL_LIVE_ANALYST_MESSAGES: AnalystMessage[] = [
 
 const ALL_PLATFORMS: Platform[] = ['tiktok', 'instagram', 'youtube'];
 
-function buildLivePlaceholderAccounts(
+function buildLiveAccounts(
   diagnostics: LiveDiagnosticsReport | null,
-  syncedAccounts: SocialAccount[]
+  syncedAccounts: SocialAccount[],
+  liveItems: ContentItem[]
 ): SocialAccount[] {
   return ALL_PLATFORMS.map((platform) => {
     const synced = syncedAccounts.find((a) => a.platform === platform);
     const diag = diagnostics?.platforms.find((d) => d.platform === platform);
-    if (synced && diag?.oauthConnected) {
+    const hasPlatformItems = liveItems.some((i) => i.platform === platform);
+
+    // Keep account active if OAuth is connected OR we have persisted/imported live analytics for it
+    if (synced && (diag?.oauthConnected || synced.status === 'connected' || hasPlatformItems)) {
+      if (diag?.state === 'token_expired' && !hasPlatformItems) {
+        return {
+          ...synced,
+          status: 'token_expired',
+        };
+      }
       return synced;
     }
+
     const connector = getConnector(platform);
     const isOAuthReady = Boolean(diag?.oauthConnected);
+    const defaultHandle =
+      diag?.connectedHandle ??
+      diag?.expectedHandle ??
+      (platform === 'youtube' ? 'UripTani.Brebes' : '@urip.tani');
+
     return {
       id: `live_acc_${platform}`,
       platform,
-      handle: diag?.connectedHandle ?? diag?.expectedHandle ?? (platform === 'youtube' ? 'UripTani.Brebes' : '@urip.tani'),
-      displayName: diag?.connectedHandle ?? (platform === 'youtube' ? 'UripTani.Brebes' : '@urip.tani'),
+      handle: defaultHandle,
+      displayName: diag?.connectedHandle ?? defaultHandle,
       avatarUrl: '',
-      status: isOAuthReady ? 'connected' : 'disconnected',
+      status:
+        diag?.state === 'token_expired'
+          ? 'token_expired'
+          : isOAuthReady || hasPlatformItems
+            ? 'connected'
+            : 'disconnected',
       mode: 'oauth',
       followers: 0,
-      lastSyncAt: isOAuthReady ? 'Pending initial sync' : 'Not authenticated',
-      nextSyncAt: isOAuthReady ? 'Ready to sync' : 'Connect OAuth to enable',
+      lastSyncAt: isOAuthReady
+        ? 'Pending initial sync'
+        : hasPlatformItems
+          ? 'Loaded from workspace cache'
+          : 'Not authenticated',
+      nextSyncAt: isOAuthReady ? 'Auto-sync 15m / Manual' : 'Connect OAuth or Import CSV',
       apiCapabilities: connector.getCapabilities(),
     };
   });
@@ -154,6 +190,7 @@ function UripTaniWorkspace() {
 
   const [dataMode, setDataMode] = useState<DataMode>('demo');
   const [syncing, setSyncing] = useState(false);
+  const [syncingPlatform, setSyncingPlatform] = useState<Platform | null>(null);
   const [selectedContent, setSelectedContent] = useState<ContentItem | null>(null);
 
   // Isolated Demo Mode State
@@ -170,12 +207,17 @@ function UripTaniWorkspace() {
     INITIAL_DEMO_STRATEGY
   );
 
-  // Isolated Live Mode State
+  // Isolated Live Mode State (persisted across reloads)
+  const [liveStorageHydrated, setLiveStorageHydrated] = useState(false);
   const [liveDiagnostics, setLiveDiagnostics] = useState<LiveDiagnosticsReport | null>(null);
   const [liveSyncedAccounts, setLiveSyncedAccounts] = useState<SocialAccount[]>([]);
   const [liveContentItems, setLiveContentItems] = useState<ContentItem[]>([]);
   const [liveComments, setLiveComments] = useState<AudienceComment[]>([]);
   const [liveSyncLogs, setLiveSyncLogs] = useState<SyncLogEntry[]>([]);
+  const [lastLiveSyncIso, setLastLiveSyncIso] = useState<string | null>(null);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState<boolean>(true);
+  const [freshnessTick, setFreshnessTick] = useState(0);
+
   const [liveAnalystMessages, setLiveAnalystMessages] = useState<AnalystMessage[]>(
     INITIAL_LIVE_ANALYST_MESSAGES
   );
@@ -195,65 +237,71 @@ function UripTaniWorkspace() {
   const [authErrorDetail, setAuthErrorDetail] = useState<FormattedAuthError | null>(null);
   const [copiedDomain, setCopiedDomain] = useState(false);
 
-  const syncLivePlatforms = useCallback(async (platforms?: Platform[]) => {
-    const res = await fetch('/api/live/sync', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(platforms ? { platforms } : {}),
-    });
-    const data = (await res.json()) as {
-      accounts?: SocialAccount[];
-      items?: ContentItem[];
-      comments?: AudienceComment[];
-      logs?: SyncLogEntry[];
-      diagnostics?: LiveDiagnosticsReport;
-      error?: string;
-    };
-    if (!res.ok) {
-      throw new Error(data.error || 'Live sync failed');
-    }
-    if (Array.isArray(data.accounts)) setLiveSyncedAccounts(data.accounts);
-    if (Array.isArray(data.items)) setLiveContentItems(data.items);
-    if (Array.isArray(data.comments)) setLiveComments(data.comments);
-    if (Array.isArray(data.logs) && data.logs.length > 0) {
-      setLiveSyncLogs((prev) => [...data.logs!, ...prev].slice(0, 20));
-    }
-    if (data.diagnostics) {
-      setLiveDiagnostics(data.diagnostics);
-    }
-    return data;
+  const ensuredWorkspaceUidRef = useRef<string | null>(null);
+  const syncInFlightRef = useRef(false);
+
+  // Tick every 30s so relative freshness badge ("2 menit lalu") stays accurate
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setFreshnessTick((t) => t + 1);
+    }, 30_000);
+    return () => window.clearInterval(timer);
   }, []);
 
-  const refreshLiveDiagnostics = useCallback(async () => {
-    try {
-      const res = await fetch('/api/live/diagnostics', { credentials: 'include' });
-      if (!res.ok) return;
-      const report = (await res.json()) as LiveDiagnosticsReport;
-      setLiveDiagnostics(report);
-      if (report.platforms.some((p) => p.oauthConnected)) {
-        await syncLivePlatforms();
-      }
-    } catch {
-      // Ignore transient diagnostics fetch failures
-    }
-  }, [syncLivePlatforms]);
-
+  // Hydrate persisted live analytics snapshot on mount / user switch
   useEffect(() => {
-    void refreshLiveDiagnostics();
-  }, [refreshLiveDiagnostics]);
+    const cached = loadPersistedLiveSnapshot(authUser?.uid);
+    if (cached) {
+      if (cached.accounts.length > 0) setLiveSyncedAccounts(cached.accounts);
+      if (cached.items.length > 0) setLiveContentItems(cached.items);
+      if (cached.comments.length > 0) setLiveComments(cached.comments);
+      if (cached.syncLogs.length > 0) setLiveSyncLogs(cached.syncLogs);
+      if (cached.lastSyncedAtIso) setLastLiveSyncIso(cached.lastSyncedAtIso);
+      setAutoSyncEnabled(cached.autoSyncEnabled);
+      if (cached.preferredDataMode && cached.items.length > 0) {
+        setDataMode(cached.preferredDataMode);
+      }
+    }
+    setLiveStorageHydrated(true);
+  }, [authUser?.uid]);
 
-  const ensuredWorkspaceUidRef = useRef<string | null>(null);
+  // Persist live analytics snapshot whenever live state updates
+  useEffect(() => {
+    if (!liveStorageHydrated) return;
+    savePersistedLiveSnapshot(
+      {
+        lastSyncedAtIso: lastLiveSyncIso,
+        preferredDataMode: dataMode,
+        autoSyncEnabled,
+        autoSyncIntervalMin: 15,
+        accounts: liveSyncedAccounts,
+        items: liveContentItems,
+        comments: liveComments,
+        syncLogs: liveSyncLogs,
+      },
+      authUser?.uid
+    );
+  }, [
+    liveStorageHydrated,
+    lastLiveSyncIso,
+    dataMode,
+    autoSyncEnabled,
+    liveSyncedAccounts,
+    liveContentItems,
+    liveComments,
+    liveSyncLogs,
+    authUser?.uid,
+  ]);
 
-  const ensureUserWorkspaceDoc = useCallback(async (user: User) => {
+  const ensureUserWorkspaceDoc = useCallback(async (user: User, modeOverride?: DataMode) => {
     if (!user.emailVerified || !user.email) return;
-    if (ensuredWorkspaceUidRef.current === user.uid) return;
-
     const userPath = `users/${user.uid}`;
     const userRef = doc(db, 'users', user.uid);
     const nextDisplayName =
       (user.displayName || 'UripTani Owner').trim().slice(0, 120) || 'UripTani Owner';
     const nextEmail = user.email.trim().slice(0, 200);
+
+    if (ensuredWorkspaceUidRef.current === user.uid && !modeOverride) return;
 
     let snap;
     try {
@@ -268,7 +316,7 @@ function UripTaniWorkspace() {
           uid: user.uid,
           displayName: nextDisplayName,
           email: nextEmail,
-          activeDataMode: 'demo',
+          activeDataMode: modeOverride ?? 'demo',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -277,14 +325,17 @@ function UripTaniWorkspace() {
       }
     } else {
       const existingData = snap.data();
+      const targetMode = modeOverride ?? (existingData.activeDataMode === 'live' ? 'live' : 'demo');
       if (
         existingData.displayName !== nextDisplayName ||
-        existingData.email !== nextEmail
+        existingData.email !== nextEmail ||
+        (modeOverride && existingData.activeDataMode !== targetMode)
       ) {
         try {
           await updateDoc(userRef, {
             displayName: nextDisplayName,
             email: nextEmail,
+            ...(modeOverride ? { activeDataMode: targetMode } : {}),
             updatedAt: serverTimestamp(),
           });
         } catch (error) {
@@ -295,6 +346,224 @@ function UripTaniWorkspace() {
 
     ensuredWorkspaceUidRef.current = user.uid;
   }, []);
+
+  const persistSocialAccountToCloud = useCallback(
+    async (user: User, account: SocialAccount) => {
+      if (!user.emailVerified || !user.email) return;
+      try {
+        await ensureUserWorkspaceDoc(user);
+        const accountDocId = account.platform;
+        const accRef = doc(db, 'users', user.uid, 'socialAccounts', accountDocId);
+        const snap = await getDoc(accRef);
+
+        const safeHandle = (account.handle || '@urip.tani').trim().slice(0, 80);
+        const safeDisplayName = (account.displayName || safeHandle).trim().slice(0, 120);
+        const safeFollowers = Math.max(0, Math.trunc(Number(account.followers) || 0));
+        const safeLastSync = (account.lastSyncAt || 'Synced').slice(0, 64);
+        const safeNextSync = (account.nextSyncAt || 'Auto-sync 15m').slice(0, 64);
+
+        if (!snap.exists()) {
+          await setDoc(accRef, {
+            userId: user.uid,
+            platform: account.platform,
+            handle: safeHandle,
+            displayName: safeDisplayName,
+            status: account.status,
+            mode: 'oauth',
+            followers: safeFollowers,
+            lastSyncAt: safeLastSync,
+            nextSyncAt: safeNextSync,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await updateDoc(accRef, {
+            handle: safeHandle,
+            displayName: safeDisplayName,
+            status: account.status,
+            mode: 'oauth',
+            followers: safeFollowers,
+            lastSyncAt: safeLastSync,
+            nextSyncAt: safeNextSync,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // Non-fatal cloud metadata sync failure; local snapshot remains intact
+      }
+    },
+    [ensureUserWorkspaceDoc]
+  );
+
+  const persistLiveLogsToCloud = useCallback(
+    async (user: User, logs: SyncLogEntry[]) => {
+      if (!user.emailVerified || !user.email || logs.length === 0) return;
+      try {
+        await ensureUserWorkspaceDoc(user);
+        for (const log of logs.slice(0, 3)) {
+          await addDoc(collection(db, 'users', user.uid, 'syncLogs'), {
+            userId: user.uid,
+            platform: log.platform,
+            status: log.status,
+            itemsSynced: Math.max(0, Math.trunc(log.itemsSynced)),
+            message: (log.message || 'Synced').slice(0, 500),
+            createdAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // Non-fatal cloud log persistence failure
+      }
+    },
+    [ensureUserWorkspaceDoc]
+  );
+
+  const syncLivePlatforms = useCallback(
+    async (platforms?: Platform[]) => {
+      if (syncInFlightRef.current) {
+        return {
+          accounts: [] as SocialAccount[],
+          items: [] as ContentItem[],
+          comments: [] as AudienceComment[],
+          logs: [] as SyncLogEntry[],
+        };
+      }
+      syncInFlightRef.current = true;
+
+      try {
+        const res = await fetch('/api/live/sync', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(platforms ? { platforms } : {}),
+        });
+        const data = (await res.json()) as {
+          syncedPlatforms?: Platform[];
+          accounts?: SocialAccount[];
+          items?: ContentItem[];
+          comments?: AudienceComment[];
+          logs?: SyncLogEntry[];
+          syncedAtIso?: string;
+          diagnostics?: LiveDiagnosticsReport;
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(data.error || 'Live sync failed');
+        }
+
+        const fetchedPlatforms = new Set<Platform>(
+          data.syncedPlatforms ?? (data.accounts ?? []).map((a) => a.platform)
+        );
+
+        if (Array.isArray(data.accounts) && data.accounts.length > 0) {
+          setLiveSyncedAccounts((prev) => {
+            const kept = prev.filter((a) => !fetchedPlatforms.has(a.platform));
+            return [...kept, ...data.accounts!];
+          });
+        }
+
+        if (Array.isArray(data.items) && fetchedPlatforms.size > 0) {
+          setLiveContentItems((prev) => {
+            let next = prev;
+            for (const plat of fetchedPlatforms) {
+              const incomingForPlat = data.items!.filter((i) => i.platform === plat);
+              next = mergePlatformContentItems(next, plat, incomingForPlat, 'oauth_refresh');
+            }
+            return next;
+          });
+        }
+
+        if (Array.isArray(data.comments) && fetchedPlatforms.size > 0) {
+          setLiveComments((prev) => {
+            const kept = prev.filter((c) => !fetchedPlatforms.has(c.platform));
+            return [...kept, ...data.comments!];
+          });
+        }
+
+        if (Array.isArray(data.logs) && data.logs.length > 0) {
+          setLiveSyncLogs((prev) => [...data.logs!, ...prev].slice(0, 30));
+        }
+
+        if (fetchedPlatforms.size > 0) {
+          setLastLiveSyncIso(data.syncedAtIso || new Date().toISOString());
+        }
+
+        if (data.diagnostics) {
+          setLiveDiagnostics(data.diagnostics);
+        }
+
+        if (authUser?.emailVerified) {
+          for (const acc of data.accounts ?? []) {
+            void persistSocialAccountToCloud(authUser, acc);
+          }
+          if (data.logs?.length) {
+            void persistLiveLogsToCloud(authUser, data.logs);
+          }
+        }
+
+        return data;
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    },
+    [authUser, persistSocialAccountToCloud, persistLiveLogsToCloud]
+  );
+
+  const refreshLiveDiagnostics = useCallback(
+    async (triggerSyncIfStale = true) => {
+      try {
+        const res = await fetch('/api/live/diagnostics', { credentials: 'include' });
+        if (!res.ok) return;
+        const report = (await res.json()) as LiveDiagnosticsReport;
+        setLiveDiagnostics(report);
+        if (
+          triggerSyncIfStale &&
+          report.platforms.some((p) => p.oauthConnected) &&
+          isSnapshotStale(lastLiveSyncIso, 15)
+        ) {
+          await syncLivePlatforms();
+        }
+      } catch {
+        // Ignore transient diagnostics fetch failures
+      }
+    },
+    [lastLiveSyncIso, syncLivePlatforms]
+  );
+
+  useEffect(() => {
+    if (!liveStorageHydrated) return;
+    void refreshLiveDiagnostics(true);
+  }, [liveStorageHydrated, refreshLiveDiagnostics]);
+
+  // Automatic 15-minute background polling & on-focus refresh so Data Live stays up to date
+  useEffect(() => {
+    if (!autoSyncEnabled) return;
+    const hasActiveOAuth = Boolean(
+      liveDiagnostics?.platforms.some((p) => p.oauthConnected)
+    );
+    if (!hasActiveOAuth) return;
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && !syncInFlightRef.current) {
+        void syncLivePlatforms();
+      }
+    }, 15 * 60 * 1000);
+
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        isSnapshotStale(lastLiveSyncIso, 15) &&
+        !syncInFlightRef.current
+      ) {
+        void syncLivePlatforms();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [autoSyncEnabled, liveDiagnostics, lastLiveSyncIso, syncLivePlatforms]);
 
   useEffect(() => {
     void testConnection();
@@ -310,6 +579,12 @@ function UripTaniWorkspace() {
       if (user.emailVerified && user.email) {
         try {
           await ensureUserWorkspaceDoc(user);
+
+          const userSnap = await getDoc(doc(db, 'users', user.uid));
+          const savedMode =
+            userSnap.exists() && userSnap.data().activeDataMode === 'live'
+              ? 'live'
+              : 'demo';
 
           const strategiesPath = `users/${user.uid}/strategies`;
           try {
@@ -327,8 +602,15 @@ function UripTaniWorkspace() {
               });
               const latest = sortedDocs[0].data();
               if (Array.isArray(latest.items) && latest.items.length > 0) {
-                setDemoStrategySummary(String(latest.summary || ''));
-                setDemoStrategyPlan(latest.items as StrategyDayRecommendation[]);
+                const summaryStr = String(latest.summary || '');
+                const planItems = latest.items as StrategyDayRecommendation[];
+                if (savedMode === 'live') {
+                  setLiveStrategySummary(summaryStr);
+                  setLiveStrategyPlan(planItems);
+                } else {
+                  setDemoStrategySummary(summaryStr);
+                  setDemoStrategyPlan(planItems);
+                }
               }
             }
           } catch (error) {
@@ -347,14 +629,19 @@ function UripTaniWorkspace() {
   }, [ensureUserWorkspaceDoc]);
 
   const liveAccounts = useMemo(
-    () => buildLivePlaceholderAccounts(liveDiagnostics, liveSyncedAccounts),
-    [liveDiagnostics, liveSyncedAccounts]
+    () => buildLiveAccounts(liveDiagnostics, liveSyncedAccounts, liveContentItems),
+    [liveDiagnostics, liveSyncedAccounts, liveContentItems]
   );
 
   const liveConnectedCount = useMemo(
-    () => liveDiagnostics?.platforms.filter((p) => p.oauthConnected).length ?? 0,
-    [liveDiagnostics]
+    () => liveAccounts.filter((a) => a.status === 'connected').length,
+    [liveAccounts]
   );
+
+  const syncFreshness = useMemo(() => {
+    void freshnessTick;
+    return formatSyncFreshness(lastLiveSyncIso);
+  }, [lastLiveSyncIso, freshnessTick]);
 
   // Strict dataset selection by active tab — zero blending between Demo and Live
   const accounts = dataMode === 'demo' ? demoAccounts : liveAccounts;
@@ -512,8 +799,11 @@ function UripTaniWorkspace() {
     if (nextMode === dataMode) return;
     setDataMode(nextMode);
     setSelectedContent(null);
+    if (authUser?.emailVerified) {
+      void ensureUserWorkspaceDoc(authUser, nextMode);
+    }
     if (nextMode === 'live') {
-      void refreshLiveDiagnostics();
+      void refreshLiveDiagnostics(true);
     }
   }
 
@@ -537,6 +827,122 @@ function UripTaniWorkspace() {
     } finally {
       setCheckingHealth(false);
     }
+  }
+
+  async function handleSyncSinglePlatform(platform: Platform) {
+    if (syncing || syncingPlatform) return;
+    setSyncingPlatform(platform);
+    setOauthFeedback(null);
+    try {
+      const result = await syncLivePlatforms([platform]);
+      const platLog = result.logs?.find((l) => l.platform === platform);
+      if (platLog?.status === 'error') {
+        setOauthFeedback(`${platformLabel(platform)}: ${platLog.message}`);
+      } else {
+        setOauthFeedback(
+          `${platformLabel(platform)} berhasil disinkronkan (${platLog?.itemsSynced ?? 0} konten diperbarui).`
+        );
+      }
+    } catch (err) {
+      setOauthFeedback(
+        err instanceof Error
+          ? err.message
+          : `Gagal menyinkronkan ${platformLabel(platform)}.`
+      );
+    } finally {
+      setSyncingPlatform(null);
+    }
+  }
+
+  function handleImportStudioCsv(params: {
+    platform: Platform;
+    rawText: string;
+    handle?: string;
+    followers?: number;
+  }) {
+    const parsed = parseStudioAnalyticsCsv(params.rawText, {
+      platform: params.platform,
+      handle: params.handle,
+      followers: params.followers,
+    });
+
+    const connector = getConnector(params.platform);
+    setLiveContentItems((prev) =>
+      mergePlatformContentItems(prev, params.platform, parsed.importedItems, 'csv_enrich')
+    );
+
+    setLiveSyncedAccounts((prev) => {
+      const existing = prev.find((a) => a.platform === params.platform);
+      const updatedAccount: SocialAccount = existing
+        ? {
+            ...existing,
+            handle: params.handle?.trim() || existing.handle,
+            displayName: params.handle?.trim() || existing.displayName,
+            followers:
+              typeof params.followers === 'number' && params.followers >= 0
+                ? Math.round(params.followers)
+                : existing.followers,
+            status: 'connected',
+            lastSyncAt: parsed.accountPatch.lastSyncAt || existing.lastSyncAt,
+          }
+        : {
+            id: `live_${params.platform}_studio`,
+            platform: params.platform,
+            handle:
+              parsed.accountPatch.handle ||
+              (params.platform === 'youtube' ? 'UripTani.Brebes' : '@urip.tani'),
+            displayName:
+              parsed.accountPatch.displayName ||
+              (params.platform === 'youtube' ? 'UripTani.Brebes' : '@urip.tani'),
+            avatarUrl: '',
+            status: 'connected',
+            mode: 'oauth',
+            followers:
+              typeof params.followers === 'number' && params.followers >= 0
+                ? Math.round(params.followers)
+                : 0,
+            lastSyncAt: parsed.accountPatch.lastSyncAt || 'Studio CSV',
+            nextSyncAt: 'Manual / OAuth Sync',
+            apiCapabilities: {
+              ...connector.getCapabilities(),
+              notes: `Populated/enriched via official ${platformLabel(params.platform)} Studio CSV export.`,
+            },
+          };
+
+      if (authUser?.emailVerified) {
+        void persistSocialAccountToCloud(authUser, updatedAccount);
+      }
+
+      const others = prev.filter((a) => a.platform !== params.platform);
+      return [...others, updatedAccount];
+    });
+
+    const newLog: SyncLogEntry = {
+      id: `csv_imp_${params.platform}_${Date.now()}`,
+      platform: params.platform,
+      status: 'synced',
+      itemsSynced: parsed.importedItems.length,
+      message: parsed.summaryMessage,
+      syncedAt: parsed.accountPatch.lastSyncAt || 'Just now',
+    };
+    setLiveSyncLogs((prev) => [newLog, ...prev].slice(0, 30));
+    setLastLiveSyncIso(new Date().toISOString());
+    setDataMode('live');
+    setOauthFeedback(parsed.summaryMessage);
+
+    if (authUser?.emailVerified) {
+      void persistLiveLogsToCloud(authUser, [newLog]);
+    }
+  }
+
+  function handleClearPlatformCache(platform: Platform) {
+    setLiveSyncedAccounts((prev) => prev.filter((a) => a.platform !== platform));
+    setLiveContentItems((prev) => prev.filter((i) => i.platform !== platform));
+    setLiveComments((prev) => prev.filter((c) => c.platform !== platform));
+    clearPersistedPlatformData(authUser?.uid, platform);
+    setOauthFeedback(
+      `Data impor lokal ${platformLabel(platform)} telah dibersihkan dari Data Live.`
+    );
   }
 
   async function handleConnectPlatform(platform: Platform) {
@@ -614,8 +1020,9 @@ function UripTaniWorkspace() {
       setLiveSyncedAccounts((prev) => prev.filter((a) => a.platform !== platform));
       setLiveContentItems((prev) => prev.filter((c) => c.platform !== platform));
       setLiveComments((prev) => prev.filter((c) => c.platform !== platform));
+      clearPersistedPlatformData(authUser?.uid, platform);
       setOauthFeedback(`${platformLabel(platform)} live OAuth session disconnected.`);
-      await refreshLiveDiagnostics();
+      await refreshLiveDiagnostics(false);
     } catch (err) {
       setOauthFeedback(
         err instanceof Error ? err.message : `Failed to disconnect ${platformLabel(platform)}.`
@@ -631,11 +1038,13 @@ function UripTaniWorkspace() {
         const result = await syncLivePlatforms();
         if ((result.accounts?.length ?? 0) === 0) {
           setOauthFeedback(
-            'No live OAuth accounts connected yet. Connect TikTok, Instagram, or YouTube in Live Diagnostics to fetch real metrics.'
+            liveContentItems.length > 0
+              ? 'Tidak ada sesi OAuth aktif untuk ditarik otomatis. Data CSV Studio Anda tetap aktif, atau hubungkan OAuth untuk auto-sync langsung.'
+              : 'Belum ada sesi OAuth aktif. Hubungkan TikTok, Instagram, atau YouTube di panel atas (atau impor CSV Studio di menu Accounts).'
           );
         } else {
           setOauthFeedback(
-            `Live sync complete: ${result.items?.length ?? 0} posts and ${result.comments?.length ?? 0} comments fetched.`
+            `Live sync selesai: ${result.items?.length ?? 0} konten dan ${result.comments?.length ?? 0} komentar diperbarui.`
           );
         }
         return;
@@ -786,7 +1195,7 @@ function UripTaniWorkspace() {
       throw new Error('Cannot save an empty strategy plan.');
     }
     try {
-      await ensureUserWorkspaceDoc(authUser);
+      await ensureUserWorkspaceDoc(authUser, dataMode);
       await addDoc(collection(db, 'users', authUser.uid, 'strategies'), {
         userId: authUser.uid,
         title: `7-Day UripTani Plan (${new Date().toLocaleDateString('en-GB')})`.slice(0, 160),
@@ -828,10 +1237,15 @@ function UripTaniWorkspace() {
       <LiveDiagnosticsPanel
         diagnostics={liveDiagnostics}
         checkingHealth={checkingHealth}
+        syncingPlatform={syncingPlatform}
         connectingPlatform={connectingPlatform}
         connectingGoogleYouTube={connectingGoogleYouTube}
         oauthFeedback={oauthFeedback}
+        lastSyncedLabel={syncFreshness.label}
+        autoSyncEnabled={autoSyncEnabled}
+        onToggleAutoSync={() => setAutoSyncEnabled((v) => !v)}
         onRunHealthCheck={() => void handleRunLiveHealthCheck()}
+        onSyncPlatform={(plat) => void handleSyncSinglePlatform(plat)}
         onConnectPlatform={(plat) => void handleConnectPlatform(plat)}
         onConnectYouTubeWithGoogle={() => void handleConnectYouTubeWithGoogle()}
         onDisconnectPlatform={(plat) => void handleDisconnectLivePlatform(plat)}
@@ -876,6 +1290,19 @@ function UripTaniWorkspace() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+            {dataMode === 'live' && (
+              <span
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border ${
+                  syncFreshness.isStale
+                    ? 'bg-[#FEF3C7]/60 border-[#F59E0B]/30 text-[#92400E]'
+                    : 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                }`}
+              >
+                <Clock className="w-3 h-3" />
+                <span>{syncFreshness.label}</span>
+              </span>
+            )}
+
             <div
               role="tablist"
               aria-label="Workspace data mode"
@@ -1036,6 +1463,7 @@ function UripTaniWorkspace() {
           {activeRoute === 'content-all' && (
             <ContentListView
               mode="all"
+              dataMode={dataMode}
               items={activeContent}
               onSelectContent={setSelectedContent}
             />
@@ -1044,6 +1472,7 @@ function UripTaniWorkspace() {
           {activeRoute === 'content-top' && (
             <ContentListView
               mode="top"
+              dataMode={dataMode}
               items={activeContent}
               onSelectContent={setSelectedContent}
             />
@@ -1122,12 +1551,19 @@ function UripTaniWorkspace() {
               accounts={accounts}
               syncLogs={syncLogs}
               syncing={syncing}
+              syncingPlatform={syncingPlatform}
               diagnostics={liveDiagnostics}
               checkingHealth={checkingHealth}
               connectingPlatform={connectingPlatform}
               connectingGoogleYouTube={connectingGoogleYouTube}
               oauthFeedback={oauthFeedback}
+              lastSyncedLabel={syncFreshness.label}
+              autoSyncEnabled={autoSyncEnabled}
+              onToggleAutoSync={() => setAutoSyncEnabled((v) => !v)}
               onSyncNow={() => void handleSyncNow()}
+              onSyncPlatform={(plat) => void handleSyncSinglePlatform(plat)}
+              onImportStudioCsv={handleImportStudioCsv}
+              onClearPlatformCache={handleClearPlatformCache}
               onToggleDemoConnection={handleToggleDemoConnection}
               onRunHealthCheck={() => void handleRunLiveHealthCheck()}
               onConnectPlatform={(plat) => void handleConnectPlatform(plat)}

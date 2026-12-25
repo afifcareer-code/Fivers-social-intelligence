@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
+  Clock,
   Link2,
   LogIn,
   RefreshCw,
@@ -14,10 +15,15 @@ import { platformLabel } from '../utils/formatters';
 interface LiveDiagnosticsPanelProps {
   diagnostics: LiveDiagnosticsReport | null;
   checkingHealth: boolean;
+  syncingPlatform?: Platform | null;
   connectingPlatform: Platform | null;
   connectingGoogleYouTube?: boolean;
   oauthFeedback: string | null;
+  lastSyncedLabel?: string;
+  autoSyncEnabled?: boolean;
+  onToggleAutoSync?: () => void;
   onRunHealthCheck: () => void;
+  onSyncPlatform?: (platform: Platform) => void;
   onConnectPlatform: (platform: Platform) => void;
   onConnectYouTubeWithGoogle?: () => void;
   onDisconnectPlatform: (platform: Platform) => void;
@@ -28,10 +34,15 @@ interface LiveDiagnosticsPanelProps {
 export function LiveDiagnosticsPanel({
   diagnostics,
   checkingHealth,
+  syncingPlatform = null,
   connectingPlatform,
   connectingGoogleYouTube = false,
   oauthFeedback,
+  lastSyncedLabel,
+  autoSyncEnabled,
+  onToggleAutoSync,
   onRunHealthCheck,
+  onSyncPlatform,
   onConnectPlatform,
   onConnectYouTubeWithGoogle,
   onDisconnectPlatform,
@@ -41,20 +52,6 @@ export function LiveDiagnosticsPanel({
   const connectedCount =
     diagnostics?.platforms.filter((p) => p.oauthConnected).length ?? 0;
 
-  const geminiBadgeText =
-    diagnostics?.geminiReachable === true
-      ? 'LIVE OK'
-      : diagnostics?.geminiReachable === false
-        ? 'UNAVAILABLE'
-        : diagnostics?.geminiConfigured
-          ? 'READY'
-          : 'NOT CONFIGURED';
-
-  const geminiBadgeColor =
-    diagnostics?.geminiReachable === false || diagnostics?.geminiConfigured === false
-      ? 'text-[#B91C1C]'
-      : 'text-[#2D6A4F]';
-
   return (
     <section
       aria-label="Live integration diagnostics"
@@ -62,18 +59,37 @@ export function LiveDiagnosticsPanel({
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Activity className="w-4 h-4 text-[#2D6A4F]" />
             <h2 className="text-base font-bold font-display text-[#0F2419]">
-              Live System &amp; API Diagnostics ({connectedCount}/3 Platforms Connected)
+              Live Platform Telemetry &amp; Sync Status ({connectedCount}/3 OAuth Active)
             </h2>
+            {lastSyncedLabel && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FAF7F2] border border-[#0F2419]/12 text-[#0F2419]">
+                <Clock className="w-3 h-3 text-[#2D6A4F]" />
+                <span>{lastSyncedLabel}</span>
+              </span>
+            )}
           </div>
           <p className="text-xs text-[#4A5D52]">
-            Real runtime status across Gemini AI and official social platform connectors — showing exactly what is active vs waiting for credentials or Sign-In.
+            Tarik dan perbarui metrik performa konten langsung dari API resmi TikTok, Instagram, dan YouTube (atau perkaya lewat impor CSV Studio di halaman Accounts).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onToggleAutoSync && (
+            <button
+              type="button"
+              onClick={onToggleAutoSync}
+              className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                autoSyncEnabled
+                  ? 'bg-[#2D6A4F]/10 border-[#2D6A4F]/30 text-[#2D6A4F]'
+                  : 'bg-[#FAF7F2] border-[#0F2419]/15 text-[#4A5D52]'
+              }`}
+            >
+              Auto-Sync 15m: {autoSyncEnabled ? 'ON' : 'OFF'}
+            </button>
+          )}
           <button
             type="button"
             disabled={checkingHealth}
@@ -81,7 +97,7 @@ export function LiveDiagnosticsPanel({
             className="px-3.5 py-2 bg-[#2D6A4F] text-white text-xs font-semibold rounded-lg hover:bg-[#0F2419] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
-            <span>{checkingHealth ? 'Checking Live APIs...' : 'Run Live Health Check'}</span>
+            <span>{checkingHealth ? 'Checking APIs...' : 'Check API Status'}</span>
           </button>
           {onOpenGuide && (
             <button
@@ -90,7 +106,7 @@ export function LiveDiagnosticsPanel({
               className="px-3.5 py-2 text-xs font-medium bg-[#FAF7F2] border border-[#0F2419]/15 text-[#0F2419] rounded-lg hover:bg-[#EDE5D8] inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#2D6A4F]" />
-              <span>API Setup Guide</span>
+              <span>Setup &amp; Import CSV</span>
             </button>
           )}
           <button
@@ -112,39 +128,12 @@ export function LiveDiagnosticsPanel({
         </div>
       )}
 
-      {/* Gemini AI Health Row */}
-      <div className="bg-[#FAF7F2] border border-[#0F2419]/10 rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {diagnostics?.geminiReachable === false || diagnostics?.geminiConfigured === false ? (
-            <XCircle className="w-4 h-4 text-[#B91C1C] shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] shrink-0" />
-          )}
-          <div className="min-w-0">
-            <div className="font-semibold text-[#0F2419]">
-              Gemini AI Analyst &amp; Strategy Engine (Server-side)
-            </div>
-            <div className="text-[#4A5D52] break-words">
-              {diagnostics?.geminiError
-                ? diagnostics.geminiError
-                : diagnostics?.geminiReachable === true
-                  ? `Verified live response in ${diagnostics.geminiLatencyMs}ms`
-                  : diagnostics?.geminiConfigured
-                    ? 'Server API key configured — click "Run Live Health Check" to verify live latency'
-                    : 'Checking server status...'}
-            </div>
-          </div>
-        </div>
-        <span className={`font-mono-num font-semibold shrink-0 ${geminiBadgeColor}`}>
-          {geminiBadgeText}
-        </span>
-      </div>
-
       {/* Per-Platform Live Connector Diagnostics */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         {(diagnostics?.platforms ?? []).map((p) => {
           const isReady = p.state === 'ready_synced' || p.state === 'connected_pending_sync';
-          const isError = p.state === 'sync_error';
+          const isError = p.state === 'sync_error' || p.state === 'token_expired';
+          const isSyncingThis = syncingPlatform === p.platform;
 
           return (
             <article
@@ -180,13 +169,15 @@ export function LiveDiagnosticsPanel({
                         ? 'Connected & Synced'
                         : p.state === 'connected_pending_sync'
                           ? 'OAuth Connected'
-                          : p.state === 'needs_oauth'
-                            ? 'Needs OAuth Login'
-                            : p.state === 'sync_error'
-                              ? 'API Error'
-                              : p.platform === 'youtube'
-                                ? 'Google Sign-In / Secrets'
-                                : 'Missing Env Vars'}
+                          : p.state === 'token_expired'
+                            ? 'Token Expired'
+                            : p.state === 'needs_oauth'
+                              ? 'Needs OAuth Login'
+                              : p.state === 'sync_error'
+                                ? 'API Error'
+                                : p.platform === 'youtube'
+                                  ? 'Google Sign-In / OAuth'
+                                  : 'Missing Env Vars'}
                     </span>
                   </span>
                 </div>
@@ -200,7 +191,13 @@ export function LiveDiagnosticsPanel({
                   </div>
                   <div>
                     <span className="font-medium text-[#0F2419]">OAuth Session:</span>{' '}
-                    {p.oauthConnected ? 'Active' : 'Not authenticated'}
+                    {p.oauthConnected
+                      ? p.hasRefreshToken
+                        ? 'Active (Auto-refresh enabled)'
+                        : 'Active (1h Google Popup session)'
+                      : p.state === 'token_expired'
+                        ? 'Expired — reconnect required'
+                        : 'Not authenticated'}
                   </div>
                   <div className="break-all">
                     <span className="font-medium text-[#0F2419]">Callback URL:</span>{' '}
@@ -218,13 +215,28 @@ export function LiveDiagnosticsPanel({
               </div>
 
               {p.oauthConnected ? (
-                <button
-                  type="button"
-                  onClick={() => onDisconnectPlatform(p.platform)}
-                  className="w-full px-3 py-1.5 text-xs font-medium border border-[#0F2419]/15 rounded-lg text-[#0F2419] hover:bg-white transition-colors"
-                >
-                  Disconnect {platformLabel(p.platform)}
-                </button>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {onSyncPlatform && (
+                    <button
+                      type="button"
+                      disabled={isSyncingThis}
+                      onClick={() => onSyncPlatform(p.platform)}
+                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-[#2D6A4F] text-white hover:bg-[#0F2419] disabled:opacity-50 inline-flex items-center justify-center gap-1 transition-colors"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${isSyncingThis ? 'animate-spin' : ''}`} />
+                      <span>{isSyncingThis ? 'Syncing...' : 'Sync Data'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onDisconnectPlatform(p.platform)}
+                    className={`px-2.5 py-1.5 text-xs font-medium border border-[#0F2419]/15 rounded-lg text-[#0F2419] hover:bg-white transition-colors ${
+                      onSyncPlatform ? '' : 'col-span-2'
+                    }`}
+                  >
+                    Disconnect
+                  </button>
+                </div>
               ) : (
                 <div className="space-y-1.5">
                   {p.platform === 'youtube' && onConnectYouTubeWithGoogle && (
@@ -238,7 +250,9 @@ export function LiveDiagnosticsPanel({
                       <span>
                         {connectingGoogleYouTube
                           ? 'Authorizing Google...'
-                          : 'Sign in with Google (YouTube)'}
+                          : p.state === 'token_expired'
+                            ? 'Reconnect Google (YouTube)'
+                            : 'Sign in with Google (YouTube)'}
                       </span>
                     </button>
                   )}
@@ -257,7 +271,9 @@ export function LiveDiagnosticsPanel({
                       {connectingPlatform === p.platform
                         ? 'Waiting for OAuth...'
                         : p.envConfigured
-                          ? `Connect ${platformLabel(p.platform)}`
+                          ? p.state === 'token_expired'
+                            ? `Reconnect ${platformLabel(p.platform)}`
+                            : `Connect ${platformLabel(p.platform)}`
                           : `Check ${platformLabel(p.platform)} Setup`}
                     </span>
                   </button>

@@ -52,11 +52,11 @@ export function computeEngagementRate(metrics: {
 export function filterContentByTimeframe(
   items: ContentItem[],
   timeframe: TimeframeFilter,
-  referenceDateIso = '2026-12-14T23:59:59Z'
+  referenceDateIso?: string
 ): ContentItem[] {
   if (timeframe === 'all') return items;
   const days = timeframe === '7d' ? 7 : timeframe === '30d' ? 30 : 90;
-  const refMs = new Date(referenceDateIso).getTime();
+  const refMs = referenceDateIso ? new Date(referenceDateIso).getTime() : Date.now();
   const cutoffMs = refMs - days * 24 * 60 * 60 * 1000;
   return items.filter((item) => new Date(item.publishedAt).getTime() >= cutoffMs);
 }
@@ -453,6 +453,77 @@ export function detectUnderperformingContent(
   }
 
   return flagged.sort((a, b) => a.variancePct - b.variancePct);
+}
+
+function tokenizeContentSignature(item: ContentItem): Set<string> {
+  const stopWords = new Set([
+    'yang', 'dan', 'di', 'ke', 'dari', 'ini', 'itu', 'untuk', 'dengan', 'atau',
+    'bisa', 'ada', 'jadi', 'lebih', 'cara', 'tips', 'shorts', 'reels', 'tiktok',
+    'video', 'part', 'the', 'and', 'for', 'with',
+  ]);
+  const raw = `${item.title} ${item.caption.slice(0, 120)}`
+    .toLowerCase()
+    .replace(/#[\w]+/g, ' ')
+    .replace(/@[\w.]+/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ');
+
+  const tokens = raw
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !stopWords.has(w));
+  return new Set(tokens);
+}
+
+export function assignCrossPlatformGroups(items: ContentItem[]): ContentItem[] {
+  if (items.length < 2) return items;
+
+  const cloned = items.map((item) => ({ ...item }));
+  const signatures = cloned.map((item) => tokenizeContentSignature(item));
+  const MAX_DATE_GAP_MS = 21 * 24 * 60 * 60 * 1000; // 21 days
+  let groupSeq = 1;
+
+  for (let i = 0; i < cloned.length; i++) {
+    if (cloned[i].crossPlatformGroupId) continue;
+    const tokensA = signatures[i];
+    if (tokensA.size < 2) continue;
+
+    const matchedPlatforms = new Set<Platform>([cloned[i].platform]);
+    const matchedIndices = [i];
+
+    for (let j = i + 1; j < cloned.length; j++) {
+      if (cloned[j].crossPlatformGroupId) continue;
+      if (matchedPlatforms.has(cloned[j].platform)) continue;
+
+      const dateGap = Math.abs(
+        new Date(cloned[i].publishedAt).getTime() -
+          new Date(cloned[j].publishedAt).getTime()
+      );
+      if (Number.isFinite(dateGap) && dateGap > MAX_DATE_GAP_MS) continue;
+
+      const tokensB = signatures[j];
+      if (tokensB.size < 2) continue;
+
+      let intersection = 0;
+      for (const tok of tokensA) {
+        if (tokensB.has(tok)) intersection++;
+      }
+      const union = tokensA.size + tokensB.size - intersection;
+      const jaccard = union > 0 ? intersection / union : 0;
+
+      if (intersection >= 2 && jaccard >= 0.34) {
+        matchedPlatforms.add(cloned[j].platform);
+        matchedIndices.push(j);
+      }
+    }
+
+    if (matchedIndices.length >= 2) {
+      const groupId = `live_grp_${groupSeq++}_${cloned[i].platformContentId.slice(0, 8)}`;
+      for (const idx of matchedIndices) {
+        cloned[idx].crossPlatformGroupId = groupId;
+      }
+    }
+  }
+
+  return cloned;
 }
 
 export function computeCrossPlatformGroups(

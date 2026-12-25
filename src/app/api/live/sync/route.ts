@@ -1,17 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildDiagnosticsReport } from '@/src/server/diagnostics';
 import {
+  assignCrossPlatformGroups,
   fetchInstagramLiveSnapshot,
   fetchTikTokLiveSnapshot,
   fetchYouTubeLiveSnapshot,
 } from '@/src/server/liveConnectors';
 import {
   SESSION_COOKIE_NAME,
-  SESSION_COOKIE_OPTIONS,
+  getSessionCookieOptions,
   isAllowedRequestOrigin,
   readSessionFromCookie,
   serializeSessionCookie,
 } from '@/src/server/oauthHelpers';
+import { ensureFreshPlatformToken } from '@/src/server/oauthRegistry';
 import type {
   AudienceComment,
   ContentItem,
@@ -30,10 +32,12 @@ export async function POST(req: NextRequest) {
   const session = readSessionFromCookie(sessionCookie);
   if (!session) {
     return NextResponse.json({
+      syncedPlatforms: [],
       accounts: [],
       items: [],
       comments: [],
       logs: [],
+      syncedAtIso: new Date().toISOString(),
       diagnostics: buildDiagnosticsReport(sessionCookie, req),
     });
   }
@@ -53,59 +57,104 @@ export async function POST(req: NextRequest) {
     : (['tiktok', 'instagram', 'youtube'] as Platform[]);
 
   const accounts: SocialAccount[] = [];
-  const items: ContentItem[] = [];
+  const rawItems: ContentItem[] = [];
   const comments: AudienceComment[] = [];
   const logs: SyncLogEntry[] = [];
+  const syncedPlatforms: Platform[] = [];
+  const nowIso = new Date().toISOString();
 
-  for (const platform of requestedPlatforms) {
-    const bundle = session.tokens[platform];
-    if (!bundle?.accessToken) continue;
+  await Promise.all(
+    requestedPlatforms.map(async (platform) => {
+      const initialBundle = session.tokens[platform];
+      if (!initialBundle?.accessToken) return;
 
-    try {
-      const result =
-        platform === 'youtube'
-          ? await fetchYouTubeLiveSnapshot(bundle.accessToken)
-          : platform === 'tiktok'
-            ? await fetchTikTokLiveSnapshot(bundle.accessToken)
-            : await fetchInstagramLiveSnapshot(bundle.accessToken);
+      const fresh = await ensureFreshPlatformToken(platform, initialBundle);
+      session.tokens[platform] = fresh.bundle;
 
-      bundle.connectedHandle = result.account.handle;
-      bundle.displayName = result.account.displayName;
-      bundle.lastError = null;
+      if (fresh.expiredWithoutRefresh) {
+        logs.push({
+          id: `live_exp_${platform}_${Date.now()}`,
+          platform,
+          status: 'error',
+          itemsSynced: 0,
+          message:
+            fresh.bundle.lastError ||
+            `Token OAuth ${platform} telah kedaluwarsa. Silakan sambungkan ulang.`,
+          syncedAt: new Date().toLocaleTimeString('en-GB', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        });
+        return;
+      }
 
-      accounts.push(result.account);
-      items.push(...result.items);
-      comments.push(...result.comments);
-      logs.push({
-        id: `live_sync_${platform}_${Date.now()}`,
-        platform,
-        status: 'synced',
-        itemsSynced: result.items.length,
-        message: result.message,
-        syncedAt: result.account.lastSyncAt,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : `Failed to fetch ${platform} live data`;
-      bundle.lastError = msg;
-      logs.push({
-        id: `live_err_${platform}_${Date.now()}`,
-        platform,
-        status: 'error',
-        itemsSynced: 0,
-        message: msg,
-        syncedAt: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-      });
-    }
-  }
+      try {
+        const result =
+          platform === 'youtube'
+            ? await fetchYouTubeLiveSnapshot(fresh.bundle.accessToken)
+            : platform === 'tiktok'
+              ? await fetchTikTokLiveSnapshot(fresh.bundle.accessToken)
+              : await fetchInstagramLiveSnapshot(fresh.bundle.accessToken);
 
+        session.tokens[platform] = {
+          ...fresh.bundle,
+          connectedHandle: result.account.handle,
+          displayName: result.account.displayName,
+          lastSyncedAt: nowIso,
+          lastError: null,
+        };
+
+        syncedPlatforms.push(platform);
+        accounts.push(result.account);
+        rawItems.push(...result.items);
+        comments.push(...result.comments);
+        logs.push({
+          id: `live_sync_${platform}_${Date.now()}`,
+          platform,
+          status: 'synced',
+          itemsSynced: result.items.length,
+          message: fresh.refreshed
+            ? `${result.message} (OAuth token auto-refreshed)`
+            : result.message,
+          syncedAt: result.account.lastSyncAt,
+        });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : `Failed to fetch ${platform} live data`;
+        session.tokens[platform] = {
+          ...fresh.bundle,
+          lastError: msg,
+        };
+        logs.push({
+          id: `live_err_${platform}_${Date.now()}`,
+          platform,
+          status: 'error',
+          itemsSynced: 0,
+          message: msg,
+          syncedAt: new Date().toLocaleTimeString('en-GB', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        });
+      }
+    })
+  );
+
+  const items = assignCrossPlatformGroups(rawItems);
   const nextSessionCookie = serializeSessionCookie(session);
   const res = NextResponse.json({
+    syncedPlatforms,
     accounts,
     items,
     comments,
     logs,
+    syncedAtIso: nowIso,
     diagnostics: buildDiagnosticsReport(nextSessionCookie, req),
   });
-  res.cookies.set(SESSION_COOKIE_NAME, nextSessionCookie, SESSION_COOKIE_OPTIONS);
+  res.cookies.set(
+    SESSION_COOKIE_NAME,
+    nextSessionCookie,
+    getSessionCookieOptions(req)
+  );
   return res;
 }

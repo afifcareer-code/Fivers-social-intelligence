@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   SESSION_COOKIE_NAME,
-  SESSION_COOKIE_OPTIONS,
+  getSessionCookieOptions,
   isAllowedRequestOrigin,
   upsertPlatformTokenInSession,
 } from '@/src/server/oauthHelpers';
@@ -55,13 +55,14 @@ export async function POST(req: NextRequest) {
     const { cookieValue } = upsertPlatformTokenInSession(existingCookie, {
       platform: 'youtube',
       accessToken,
+      authMethod: 'google_popup',
       expiresAt: Number.isFinite(expiresInSec) ? Date.now() + expiresInSec * 1000 : undefined,
       connectedAt: new Date().toISOString(),
       lastError: null,
     });
 
     const res = NextResponse.json({ ok: true, platform: 'youtube' });
-    res.cookies.set(SESSION_COOKIE_NAME, cookieValue, SESSION_COOKIE_OPTIONS);
+    res.cookies.set(SESSION_COOKIE_NAME, cookieValue, getSessionCookieOptions(req));
     return res;
   } catch (err) {
     return NextResponse.json(

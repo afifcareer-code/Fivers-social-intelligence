@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   SESSION_COOKIE_NAME,
-  SESSION_COOKIE_OPTIONS,
+  getSessionCookieOptions,
   isAllowedRequestOrigin,
   removePlatformTokenFromSession,
 } from '@/src/server/oauthHelpers';
@@ -25,7 +25,7 @@ export async function POST(
   const { cookieValue } = removePlatformTokenFromSession(existingCookie, platform);
   const res = NextResponse.json({ ok: true, platform });
   if (existingCookie) {
-    res.cookies.set(SESSION_COOKIE_NAME, cookieValue, SESSION_COOKIE_OPTIONS);
+    res.cookies.set(SESSION_COOKIE_NAME, cookieValue, getSessionCookieOptions(req));
   }
   return res;
 }

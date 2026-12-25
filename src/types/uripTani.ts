@@ -332,17 +332,30 @@ export interface LivePlatformDiagnostic {
   oauthConnected: boolean;
   connectedHandle: string | null;
   callbackUrl: string;
-  state: 'ready_synced' | 'connected_pending_sync' | 'needs_oauth' | 'missing_env' | 'sync_error';
+  state:
+    | 'ready_synced'
+    | 'connected_pending_sync'
+    | 'needs_oauth'
+    | 'missing_env'
+    | 'token_expired'
+    | 'sync_error';
   lastError: string | null;
   apiLimitations: string;
+  tokenExpiresAt?: string | null;
+  hasRefreshToken?: boolean;
+  tokenExpired?: boolean;
+  authMethod?: 'oauth_code' | 'google_popup' | null;
+  lastSyncedAt?: string | null;
 }
 
 export interface LiveDiagnosticsReport {
   checkedAt: string;
+  encryptionKeyConfigured?: boolean;
   geminiConfigured: boolean;
   geminiReachable: boolean | null;
   geminiLatencyMs: number | null;
   geminiError: string | null;
   platforms: LivePlatformDiagnostic[];
 }
+
 

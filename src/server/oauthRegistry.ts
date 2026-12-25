@@ -1,6 +1,11 @@
 import type { OAuthConfigStatus } from '../connectors/base';
 import type { Platform } from '../types/uripTani';
-import { getOAuthCallbackUri } from './oauthHelpers';
+import {
+  getOAuthCallbackUri,
+  isTokenExpired,
+  isTokenExpiringSoon,
+  type PlatformTokenBundle,
+} from './oauthHelpers';
 
 export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
   const base = appUrl.replace(/\/+$/, '');
@@ -18,6 +23,7 @@ export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
         'instagram_manage_insights',
         'instagram_manage_comments',
         'pages_show_list',
+        'pages_read_engagement',
       ],
       oauthStartUrl: `${base}/api/oauth/instagram/start`,
     },
@@ -69,7 +75,8 @@ export function buildOAuthAuthorizeUrl(
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: callbackUrl,
-      scope: 'instagram_basic,instagram_manage_insights,instagram_manage_comments,pages_show_list',
+      scope:
+        'instagram_basic,instagram_manage_insights,instagram_manage_comments,pages_show_list,pages_read_engagement',
       response_type: 'code',
       state,
     });
@@ -111,6 +118,40 @@ export function buildOAuthAuthorizeUrl(
     state,
   });
   return { url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` };
+}
+
+async function exchangeMetaLongLivedToken(
+  shortLivedToken: string,
+  appId: string,
+  appSecret: string
+): Promise<{ accessToken: string; expiresAt?: number }> {
+  try {
+    const params = new URLSearchParams({
+      grant_type: 'fb_exchange_token',
+      client_id: appId,
+      client_secret: appSecret,
+      fb_exchange_token: shortLivedToken,
+    });
+    const resp = await fetch(
+      `https://graph.facebook.com/v20.0/oauth/access_token?${params.toString()}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    const data = (await resp.json()) as {
+      access_token?: string;
+      expires_in?: number;
+    };
+    if (resp.ok && data.access_token) {
+      // Meta long-lived tokens typically last 60 days (5184000s)
+      const expiresSec = data.expires_in ?? 60 * 24 * 60 * 60;
+      return {
+        accessToken: data.access_token,
+        expiresAt: Date.now() + expiresSec * 1000,
+      };
+    }
+  } catch {
+    // Fall back to the initial access token if long-lived exchange fails
+  }
+  return { accessToken: shortLivedToken };
 }
 
 export async function exchangeOAuthCode(
@@ -192,7 +233,7 @@ export async function exchangeOAuthCode(
     };
   }
 
-  // Instagram / Meta Graph API
+  // Instagram / Meta Graph API -> exchange code, then upgrade to 60-day long-lived token
   const appId = process.env['INSTAGRAM_APP_ID']?.trim() || '';
   const appSecret = process.env['INSTAGRAM_APP_SECRET']?.trim() || '';
   const tokenParams = new URLSearchParams({
@@ -213,8 +254,180 @@ export async function exchangeOAuthCode(
   if (!resp.ok || !data.access_token) {
     throw new Error(data.error?.message || 'Instagram OAuth token exchange failed');
   }
+
+  const longLived = await exchangeMetaLongLivedToken(data.access_token, appId, appSecret);
   return {
-    accessToken: data.access_token,
-    expiresAt: data.expires_in ? Date.now() + data.expires_in * 1000 : undefined,
+    accessToken: longLived.accessToken,
+    // Meta Graph refreshes using the active long-lived token itself
+    refreshToken: longLived.accessToken,
+    expiresAt:
+      longLived.expiresAt ??
+      (data.expires_in ? Date.now() + data.expires_in * 1000 : undefined),
   };
+}
+
+export async function refreshPlatformAccessToken(
+  platform: Platform,
+  bundle: PlatformTokenBundle
+): Promise<{
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+} | null> {
+  if (platform === 'youtube') {
+    const clientId = process.env['GOOGLE_CLIENT_ID']?.trim();
+    const clientSecret = process.env['GOOGLE_CLIENT_SECRET']?.trim();
+    if (!bundle.refreshToken || !clientId || !clientSecret) return null;
+
+    const resp = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: bundle.refreshToken,
+      }),
+    });
+    const data = (await resp.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      error?: string;
+      error_description?: string;
+    };
+    if (!resp.ok || !data.access_token) {
+      throw new Error(
+        data.error_description || data.error || 'Failed to refresh YouTube OAuth token'
+      );
+    }
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token || bundle.refreshToken,
+      expiresAt: data.expires_in ? Date.now() + data.expires_in * 1000 : undefined,
+    };
+  }
+
+  if (platform === 'tiktok') {
+    const clientKey = process.env['TIKTOK_CLIENT_KEY']?.trim();
+    const clientSecret = process.env['TIKTOK_CLIENT_SECRET']?.trim();
+    if (!bundle.refreshToken || !clientKey || !clientSecret) return null;
+
+    const resp = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        client_key: clientKey,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: bundle.refreshToken,
+      }),
+    });
+    const data = (await resp.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      error?: string;
+      error_description?: string;
+    };
+    if (!resp.ok || !data.access_token) {
+      throw new Error(
+        data.error_description || data.error || 'Failed to refresh TikTok OAuth token'
+      );
+    }
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token || bundle.refreshToken,
+      expiresAt: data.expires_in ? Date.now() + data.expires_in * 1000 : undefined,
+    };
+  }
+
+  // Instagram long-lived token exchange/refresh (works while token is still valid)
+  const appId = process.env['INSTAGRAM_APP_ID']?.trim();
+  const appSecret = process.env['INSTAGRAM_APP_SECRET']?.trim();
+  if (!bundle.accessToken || !appId || !appSecret || isTokenExpired(bundle)) {
+    return null;
+  }
+  const refreshed = await exchangeMetaLongLivedToken(bundle.accessToken, appId, appSecret);
+  if (refreshed.accessToken && refreshed.expiresAt) {
+    return {
+      accessToken: refreshed.accessToken,
+      refreshToken: refreshed.accessToken,
+      expiresAt: refreshed.expiresAt,
+    };
+  }
+  return null;
+}
+
+export async function ensureFreshPlatformToken(
+  platform: Platform,
+  bundle: PlatformTokenBundle
+): Promise<{
+  bundle: PlatformTokenBundle;
+  refreshed: boolean;
+  expiredWithoutRefresh: boolean;
+}> {
+  // Instagram long-lived tokens should renew proactively within 7 days of expiry;
+  // YouTube/TikTok tokens renew within 5 minutes of expiry.
+  const bufferMs =
+    platform === 'instagram' ? 7 * 24 * 60 * 60 * 1000 : 5 * 60 * 1000;
+
+  if (!isTokenExpiringSoon(bundle, bufferMs)) {
+    return { bundle, refreshed: false, expiredWithoutRefresh: false };
+  }
+
+  try {
+    const next = await refreshPlatformAccessToken(platform, bundle);
+    if (next) {
+      return {
+        bundle: {
+          ...bundle,
+          accessToken: next.accessToken,
+          refreshToken: next.refreshToken ?? bundle.refreshToken,
+          expiresAt: next.expiresAt ?? bundle.expiresAt,
+          tokenRefreshedAt: new Date().toISOString(),
+          lastError: null,
+        },
+        refreshed: true,
+        expiredWithoutRefresh: false,
+      };
+    }
+  } catch (err) {
+    if (isTokenExpired(bundle)) {
+      return {
+        bundle: {
+          ...bundle,
+          lastError:
+            err instanceof Error
+              ? err.message
+              : `OAuth token expired for ${platform}. Please reconnect.`,
+        },
+        refreshed: false,
+        expiredWithoutRefresh: true,
+      };
+    }
+  }
+
+  if (isTokenExpired(bundle)) {
+    const hint =
+      bundle.authMethod === 'google_popup'
+        ? 'Google Sign-In YouTube token (~1 jam) sudah kedaluwarsa. Klik "Sign in with Google (YouTube)" untuk memperbarui sesi, atau gunakan GOOGLE_CLIENT_ID/SECRET untuk auto-refresh permanen.'
+        : `OAuth access token untuk ${platform} sudah kedaluwarsa. Silakan klik Connect ulang.`;
+    return {
+      bundle: {
+        ...bundle,
+        lastError: hint,
+      },
+      refreshed: false,
+      expiredWithoutRefresh: true,
+    };
+  }
+
+  return { bundle, refreshed: false, expiredWithoutRefresh: false };
 }

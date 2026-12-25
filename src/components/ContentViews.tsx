@@ -21,12 +21,14 @@ import {
 
 interface ContentListViewProps {
   mode: 'all' | 'top';
+  dataMode?: 'demo' | 'live';
   items: ContentItem[];
   onSelectContent: (item: ContentItem) => void;
 }
 
 export function ContentListView({
   mode,
+  dataMode = 'demo',
   items,
   onSelectContent,
 }: ContentListViewProps) {
@@ -47,8 +49,10 @@ export function ContentListView({
         searchQuery,
         sortBy,
         sortDir: 'desc',
+        referenceDateIso:
+          dataMode === 'demo' ? '2026-12-14T23:59:59Z' : undefined,
       }),
-    [items, timeframe, platform, pillar, contentType, searchQuery, sortBy]
+    [items, timeframe, platform, pillar, contentType, searchQuery, sortBy, dataMode]
   );
 
   const timeframes: Array<{ id: TimeframeFilter; label: string }> = [
@@ -138,6 +142,7 @@ export function ContentListView({
               <option value="Reels">Reels</option>
               <option value="YouTube Shorts">YouTube Shorts</option>
               <option value="Long Video">Long Video</option>
+              <option value="Carousel">Carousel</option>
             </select>
           </label>
 

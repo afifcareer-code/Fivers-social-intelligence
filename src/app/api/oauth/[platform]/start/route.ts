@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   STATE_COOKIE_NAME,
-  STATE_COOKIE_OPTIONS,
   createOAuthState,
   getAppUrl,
   getOAuthCallbackUri,
+  getStateCookieOptions,
 } from '@/src/server/oauthHelpers';
 import { buildOAuthAuthorizeUrl } from '@/src/server/oauthRegistry';
 import type { Platform } from '@/src/types/uripTani';
@@ -35,6 +35,6 @@ export async function GET(
   }
 
   const res = NextResponse.json({ configured: true, authUrl: result.url, state });
-  res.cookies.set(STATE_COOKIE_NAME, cookieValue, STATE_COOKIE_OPTIONS);
+  res.cookies.set(STATE_COOKIE_NAME, cookieValue, getStateCookieOptions(req));
   return res;
 }

@@ -19,6 +19,7 @@ import type {
   SocialAccount,
   TimeframeFilter,
   UnderperformingItem,
+  ViewGainPoint,
 } from '../types/uripTani';
 import { PLATFORMS } from './platforms';
 
@@ -139,6 +140,18 @@ export function recordFollowerSnapshots(
     ];
   }
   return next;
+}
+
+/** Combines two histories; for the same platform and day the preferred one wins. */
+export function mergeFollowerHistory(
+  existing: FollowerSnapshot[],
+  preferred: FollowerSnapshot[]
+): FollowerSnapshot[] {
+  const byDay = new Map<string, FollowerSnapshot>();
+  for (const entry of [...existing, ...preferred]) {
+    byDay.set(`${entry.platform}:${entry.date}`, entry);
+  }
+  return [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** Growth since the first recorded day, or null until two days have been recorded. */
@@ -748,6 +761,25 @@ export function computeContentGaps(
   }
 
   return gaps;
+}
+
+/** Views gained per calendar day, in the shape the trend chart reads. */
+export function computeViewGainSeries(gains: ViewGainPoint[]): DailyTrendPoint[] {
+  const byDate = new Map<string, DailyTrendPoint>();
+  for (const { date, platform, views } of gains) {
+    const point = byDate.get(date) ?? {
+      date,
+      tiktokViews: 0,
+      instagramViews: 0,
+      threadsViews: 0,
+      youtubeViews: 0,
+      totalViews: 0,
+    };
+    point[`${platform}Views`] += views;
+    point.totalViews += views;
+    byDate.set(date, point);
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function computeViewsTrendSeries(

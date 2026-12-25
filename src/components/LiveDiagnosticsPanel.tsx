@@ -75,6 +75,8 @@ export function LiveDiagnosticsPanel({
           </div>
           <p className="text-[11.5px] text-slate-500">
             Hubungkan akun TikTok, Instagram, Threads, dan YouTube untuk menarik data langsung dari platformnya.
+            {diagnostics?.databaseConfigured &&
+              ' Data tersimpan di database dan diperbarui tiap jam, juga saat situs ini ditutup.'}
           </p>
         </div>
 

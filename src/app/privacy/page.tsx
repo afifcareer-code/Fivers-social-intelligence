@@ -24,14 +24,16 @@ const SECTIONS: Array<{ title: string; body: string[] }> = [
   {
     title: 'Di mana data disimpan',
     body: [
-      'Data analitik disimpan di browser yang Anda pakai. Token akses platform disimpan terenkripsi dalam cookie browser Anda, paling lama 30 hari sejak akun terakhir dihubungkan.',
+      'Data analitik, komentar, dan riwayat angka harian disimpan di database Neon di Singapura, dengan salinan di browser yang Anda pakai.',
+      'Token akses platform disimpan terenkripsi di database yang sama, supaya server bisa memperbarui data tiap jam. Cookie browser hanya menyimpan sesi terenkripsi, paling lama 30 hari sejak kunjungan terakhir.',
+      'Siapa pun yang bisa login ke salah satu akun yang terhubung dapat membuka dashboard ini dari perangkat lain.',
       'Bila Anda memakai "Sign In Cloud Sync", nama, email, ringkasan akun sosial, riwayat sinkronisasi, percakapan dengan AI Analyst, dan strategi yang Anda simpan juga tercatat di Google Firebase.',
     ],
   },
   {
     title: 'Pihak lain',
     body: [
-      'Bila Anda menjalankan fitur AI, ringkasan analitik dan isi konten yang relevan dikirim ke Google Gemini untuk diproses. Situs ini berjalan di Vercel.',
+      'Bila Anda menjalankan fitur AI, ringkasan analitik dan isi konten yang relevan dikirim ke Google Gemini untuk diproses. Situs ini berjalan di Vercel dan databasenya di Neon.',
     ],
   },
   {
@@ -43,7 +45,7 @@ const SECTIONS: Array<{ title: string; body: string[] }> = [
   {
     title: 'Menghapus data dan mencabut izin',
     body: [
-      'Klik "Disconnect" pada platform terkait untuk menghapus token dan data platform itu dari browser Anda. Izin Google juga bisa dicabut di halaman keamanan Akun Google.',
+      'Klik "Disconnect" pada platform terkait untuk menghapus token, data, dan riwayat platform itu dari database dan browser Anda. Izin Google juga bisa dicabut di halaman keamanan Akun Google.',
       'Untuk pertanyaan atau penghapusan data di Firebase, hubungi email dukungan yang tampil di layar izin Google.',
     ],
   },

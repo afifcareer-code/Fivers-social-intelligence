@@ -9,7 +9,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type {
   AudienceWantItem,
   ContentDNASummary,
@@ -48,6 +48,8 @@ interface OverviewViewProps {
     connectedPlatformCount: number;
   };
   trendSeries: DailyTrendPoint[];
+  /** Views gained per day, recorded by the database. */
+  viewGainSeries: DailyTrendPoint[];
   platformComparison: PlatformComparisonMetric[];
   pillarBreakdown: PillarBreakdownMetric[];
   hookRows: HookPerformanceRow[];
@@ -56,6 +58,11 @@ interface OverviewViewProps {
   onSelectContent: (item: ContentItem) => void;
   onNavigate: (route: NavRoute) => void;
 }
+
+const TREND_MODES = [
+  { id: 'publish', label: 'Per tanggal posting' },
+  { id: 'gain', label: 'Tambahan per hari' },
+] as const;
 
 const KPI_CARD_CLASSES =
   'group bg-white border border-slate-200/80 rounded-2xl p-4 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-emerald-400/50 hover:shadow-[0_10px_24px_-12px_rgba(16,185,129,0.28)] motion-reduce:transition-none motion-reduce:hover:translate-y-0';
@@ -66,6 +73,7 @@ export function OverviewView({
   items,
   kpis,
   trendSeries,
+  viewGainSeries,
   platformComparison,
   pillarBreakdown,
   hookRows,
@@ -74,6 +82,8 @@ export function OverviewView({
   onSelectContent,
   onNavigate,
 }: OverviewViewProps) {
+  const [selectedTrend, setTrendMode] = useState<'publish' | 'gain'>('publish');
+  const trendMode = dataMode === 'live' ? selectedTrend : 'publish';
   const topRanked = [...items]
     .sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
     .slice(0, 5);
@@ -290,7 +300,9 @@ export function OverviewView({
                 Performance Trend
               </h3>
               <p className="text-xs text-slate-500">
-                Daily views by publish date across connected channels
+                {trendMode === 'gain'
+                  ? 'Views baru yang didapat setiap hari'
+                  : 'Total views, dikelompokkan menurut tanggal posting'}
               </p>
             </div>
             <button
@@ -302,7 +314,32 @@ export function OverviewView({
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
-          <ViewsTrendChart data={trendSeries} />
+          {dataMode === 'live' && (
+            <div className="inline-flex bg-slate-100 p-0.5 rounded-lg" role="group" aria-label="Pilih data grafik">
+              {TREND_MODES.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={trendMode === id}
+                  onClick={() => setTrendMode(id)}
+                  className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    trendMode === id
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {trendMode === 'gain' && viewGainSeries.length === 0 ? (
+            <p className="text-sm text-slate-500 py-16 text-center">
+              Belum ada riwayat harian. Grafik ini mulai terisi sehari setelah data pertama tersimpan di database.
+            </p>
+          ) : (
+            <ViewsTrendChart data={trendMode === 'gain' ? viewGainSeries : trendSeries} />
+          )}
         </div>
 
         <div className="xl:col-span-5 studio-card p-5 space-y-4">

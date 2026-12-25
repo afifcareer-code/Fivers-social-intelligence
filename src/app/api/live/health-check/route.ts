@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildDiagnosticsReport } from '@/src/server/diagnostics';
 import { probeGeminiLive } from '@/src/server/geminiService';
+import { resolveSession } from '@/src/server/liveSession';
 import {
   SESSION_COOKIE_NAME,
   isAllowedRequestOrigin,
@@ -12,6 +13,9 @@ export async function POST(req: NextRequest) {
   if (sessionCookie && origin && !isAllowedRequestOrigin(origin, req)) {
     return NextResponse.json({ error: 'Forbidden origin' }, { status: 403 });
   }
-  const geminiProbe = await probeGeminiLive();
-  return NextResponse.json(buildDiagnosticsReport(sessionCookie, req, geminiProbe));
+  const [session, geminiProbe] = await Promise.all([
+    resolveSession(sessionCookie),
+    probeGeminiLive(),
+  ]);
+  return NextResponse.json(buildDiagnosticsReport(session, req, geminiProbe));
 }

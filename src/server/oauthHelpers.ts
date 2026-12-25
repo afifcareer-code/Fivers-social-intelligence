@@ -32,6 +32,8 @@ export interface PlatformTokenBundle {
 }
 
 export interface OAuthSessionStore {
+  /** Set once an account is stored in the database. */
+  workspaceId?: string;
   tokens: Partial<Record<Platform, PlatformTokenBundle>>;
   expiresAt: number;
 }
@@ -100,7 +102,7 @@ export function isTokenExpiringSoon(
   return bundle.expiresAt - Date.now() <= bufferMs;
 }
 
-function encryptPayload(data: unknown): string {
+export function encryptPayload(data: unknown): string {
   const key = getEncryptionKey();
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
@@ -110,7 +112,7 @@ function encryptPayload(data: unknown): string {
   return `${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
 }
 
-function decryptPayload<T>(token: string | undefined): T | null {
+export function decryptPayload<T>(token: string | undefined): T | null {
   if (!token) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
@@ -273,6 +275,7 @@ export function readSessionFromCookie(cookieValue: string | undefined): OAuthSes
   if (!parsed || typeof parsed.expiresAt !== 'number') return null;
   if (parsed.expiresAt <= Date.now()) return null;
   return {
+    workspaceId: parsed.workspaceId,
     tokens: parsed.tokens ?? {},
     expiresAt: parsed.expiresAt,
   };
@@ -282,18 +285,25 @@ export function serializeSessionCookie(store: OAuthSessionStore): string {
   return encryptPayload(store);
 }
 
+/** A session that stays valid for another 30 days, so regular visitors never need to reconnect. */
+export function renewSession(
+  session: Omit<OAuthSessionStore, 'expiresAt'>
+): OAuthSessionStore {
+  return { ...session, expiresAt: Date.now() + SESSION_TTL_MS };
+}
+
 export function upsertPlatformTokenInSession(
   existingCookieValue: string | undefined,
   bundle: PlatformTokenBundle
 ): { store: OAuthSessionStore; cookieValue: string } {
   const existing = readSessionFromCookie(existingCookieValue);
-  const store: OAuthSessionStore = {
+  const store = renewSession({
+    workspaceId: existing?.workspaceId,
     tokens: {
       ...(existing?.tokens ?? {}),
       [bundle.platform]: bundle,
     },
-    expiresAt: Date.now() + SESSION_TTL_MS,
-  };
+  });
   return {
     store,
     cookieValue: serializeSessionCookie(store),
@@ -307,10 +317,7 @@ export function removePlatformTokenFromSession(
   const existing = readSessionFromCookie(existingCookieValue);
   const nextTokens = { ...(existing?.tokens ?? {}) };
   delete nextTokens[platform];
-  const store: OAuthSessionStore = {
-    tokens: nextTokens,
-    expiresAt: Date.now() + SESSION_TTL_MS,
-  };
+  const store = renewSession({ workspaceId: existing?.workspaceId, tokens: nextTokens });
   return {
     store,
     cookieValue: serializeSessionCookie(store),

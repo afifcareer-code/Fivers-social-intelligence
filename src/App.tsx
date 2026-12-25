@@ -83,6 +83,8 @@ import type {
   SocialAccount,
   StrategyDayRecommendation,
   SyncLogEntry,
+  LiveWorkspaceSnapshot,
+  ViewGainPoint,
 } from './types/uripTani';
 import {
   clusterAudienceComments,
@@ -93,8 +95,10 @@ import {
   computeHookPerformance,
   computePillarBreakdown,
   computePlatformComparison,
+  computeViewGainSeries,
   computeViewsTrendSeries,
   detectUnderperformingContent,
+  mergeFollowerHistory,
   recordFollowerSnapshots,
 } from './utils/analyticsEngine';
 import { CSV_IMPORT_ENABLED } from './utils/features';
@@ -217,6 +221,7 @@ function UripTaniWorkspace() {
   const [liveComments, setLiveComments] = useState<AudienceComment[]>([]);
   const [liveSyncLogs, setLiveSyncLogs] = useState<SyncLogEntry[]>([]);
   const [followerHistory, setFollowerHistory] = useState<FollowerSnapshot[]>([]);
+  const [viewGains, setViewGains] = useState<ViewGainPoint[]>([]);
   const [lastLiveSyncIso, setLastLiveSyncIso] = useState<string | null>(null);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState<boolean>(true);
   const [freshnessTick, setFreshnessTick] = useState(0);
@@ -251,8 +256,39 @@ function UripTaniWorkspace() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Hydrate persisted live analytics snapshot on mount / user switch
+  /** Shows what the database holds. Platforms it does not know keep their local data. */
+  const applySnapshot = useCallback((snapshot: LiveWorkspaceSnapshot) => {
+    const stored = new Set(snapshot.accounts.map((a) => a.platform));
+    if (stored.size === 0) return;
+    setLiveSyncedAccounts((prev) => [
+      ...prev.filter((a) => !stored.has(a.platform)),
+      ...snapshot.accounts,
+    ]);
+    setLiveContentItems((prev) => {
+      let next = prev;
+      for (const platform of stored) {
+        next = mergePlatformContentItems(
+          next,
+          platform,
+          snapshot.items.filter((i) => i.platform === platform),
+          'oauth_refresh'
+        );
+      }
+      return next;
+    });
+    setLiveComments((prev) => [
+      ...prev.filter((c) => !stored.has(c.platform)),
+      ...snapshot.comments,
+    ]);
+    if (snapshot.logs.length > 0) setLiveSyncLogs(snapshot.logs);
+    setFollowerHistory((prev) => mergeFollowerHistory(prev, snapshot.followerHistory));
+    setViewGains(snapshot.viewGains);
+    if (snapshot.lastSyncedAtIso) setLastLiveSyncIso(snapshot.lastSyncedAtIso);
+  }, []);
+
+  // Hydrate from this browser first, then from the database, on mount / user switch
   useEffect(() => {
+    let cancelled = false;
     const cached = loadPersistedLiveSnapshot(authUser?.uid);
     if (cached) {
       if (cached.accounts.length > 0) setLiveSyncedAccounts(cached.accounts);
@@ -266,8 +302,20 @@ function UripTaniWorkspace() {
         setDataMode(cached.preferredDataMode);
       }
     }
-    setLiveStorageHydrated(true);
-  }, [authUser?.uid]);
+    void (async () => {
+      try {
+        const res = await fetch('/api/live/snapshot', { credentials: 'include' });
+        const data = (await res.json()) as { snapshot?: LiveWorkspaceSnapshot | null };
+        if (!cancelled && res.ok && data.snapshot) applySnapshot(data.snapshot);
+      } catch {
+        // Offline or database unavailable: keep showing this browser's copy
+      }
+      if (!cancelled) setLiveStorageHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.uid, applySnapshot]);
 
   // Persist live analytics snapshot whenever live state updates
   useEffect(() => {
@@ -449,6 +497,8 @@ function UripTaniWorkspace() {
           comments?: AudienceComment[];
           logs?: SyncLogEntry[];
           syncedAtIso?: string;
+          snapshot?: LiveWorkspaceSnapshot | null;
+          storageError?: string | null;
           diagnostics?: LiveDiagnosticsReport;
           error?: string;
         };
@@ -460,7 +510,9 @@ function UripTaniWorkspace() {
           data.syncedPlatforms ?? (data.accounts ?? []).map((a) => a.platform)
         );
 
-        if (Array.isArray(data.accounts) && data.accounts.length > 0) {
+        if (data.snapshot) {
+          applySnapshot(data.snapshot);
+        } else if (Array.isArray(data.accounts) && data.accounts.length > 0) {
           setLiveSyncedAccounts((prev) => {
             const kept = prev.filter((a) => !fetchedPlatforms.has(a.platform));
             return [...kept, ...data.accounts!];
@@ -468,7 +520,7 @@ function UripTaniWorkspace() {
           setFollowerHistory((prev) => recordFollowerSnapshots(prev, data.accounts!));
         }
 
-        if (Array.isArray(data.items) && fetchedPlatforms.size > 0) {
+        if (!data.snapshot && Array.isArray(data.items) && fetchedPlatforms.size > 0) {
           setLiveContentItems((prev) => {
             let next = prev;
             for (const plat of fetchedPlatforms) {
@@ -479,14 +531,14 @@ function UripTaniWorkspace() {
           });
         }
 
-        if (Array.isArray(data.comments) && fetchedPlatforms.size > 0) {
+        if (!data.snapshot && Array.isArray(data.comments) && fetchedPlatforms.size > 0) {
           setLiveComments((prev) => {
             const kept = prev.filter((c) => !fetchedPlatforms.has(c.platform));
             return [...kept, ...data.comments!];
           });
         }
 
-        if (Array.isArray(data.logs) && data.logs.length > 0) {
+        if (!data.snapshot && Array.isArray(data.logs) && data.logs.length > 0) {
           setLiveSyncLogs((prev) => [...data.logs!, ...prev].slice(0, 30));
         }
 
@@ -512,7 +564,7 @@ function UripTaniWorkspace() {
         syncInFlightRef.current = false;
       }
     },
-    [authUser, persistSocialAccountToCloud, persistLiveLogsToCloud]
+    [authUser, applySnapshot, persistSocialAccountToCloud, persistLiveLogsToCloud]
   );
 
   const refreshLiveDiagnostics = useCallback(
@@ -725,6 +777,11 @@ function UripTaniWorkspace() {
   const trendSeries = useMemo(
     () => computeViewsTrendSeries(activeContent),
     [activeContent]
+  );
+
+  const viewGainSeries = useMemo(
+    () => (dataMode === 'live' ? computeViewGainSeries(viewGains) : []),
+    [dataMode, viewGains]
   );
 
   const analystContextPayload: AnalystContextPayload = useMemo(
@@ -1039,12 +1096,23 @@ function UripTaniWorkspace() {
   }
 
   async function handleDisconnectLivePlatform(platform: Platform) {
+    if (
+      liveDiagnostics?.databaseConfigured &&
+      !window.confirm(
+        `Putuskan ${platformLabel(platform)}? Data dan riwayat hariannya ikut dihapus dari database dan tidak bisa dikembalikan.`
+      )
+    ) {
+      return;
+    }
     setOauthFeedback(null);
     try {
-      await fetch(`/api/oauth/${platform}/disconnect`, {
+      const res = await fetch(`/api/oauth/${platform}/disconnect`, {
         method: 'POST',
         credentials: 'include',
       });
+      if (!res.ok) throw new Error(`${platformLabel(platform)} belum bisa diputus. Coba lagi.`);
+      setViewGains((prev) => prev.filter((g) => g.platform !== platform));
+      setFollowerHistory((prev) => prev.filter((h) => h.platform !== platform));
       setLiveSyncedAccounts((prev) => prev.filter((a) => a.platform !== platform));
       setLiveContentItems((prev) => prev.filter((c) => c.platform !== platform));
       setLiveComments((prev) => prev.filter((c) => c.platform !== platform));
@@ -1069,6 +1137,8 @@ function UripTaniWorkspace() {
           setOauthFeedback(
             failed.map((l) => `${platformLabel(l.platform)}: ${l.message}`).join(' · ')
           );
+        } else if ('storageError' in result && result.storageError) {
+          setOauthFeedback(result.storageError);
         } else if ((result.accounts?.length ?? 0) === 0) {
           setOauthFeedback(
             liveContentItems.length > 0
@@ -1144,6 +1214,9 @@ function UripTaniWorkspace() {
         }
       }
     } catch (err) {
+      if (dataMode === 'live') {
+        setOauthFeedback(err instanceof Error ? err.message : 'Sync gagal. Coba lagi.');
+      }
       const targetSetter = dataMode === 'live' ? setLiveSyncLogs : setDemoSyncLogs;
       targetSetter((prev) => [
         {
@@ -1442,6 +1515,7 @@ function UripTaniWorkspace() {
               items={activeContent}
               kpis={kpis}
               trendSeries={trendSeries}
+              viewGainSeries={viewGainSeries}
               platformComparison={platformComparison}
               pillarBreakdown={pillarBreakdown}
               hookRows={hookRows}

@@ -5,12 +5,13 @@ import type {
   Platform,
 } from '../types/uripTani';
 import { PLATFORMS } from '../utils/platforms';
+import { isDatabaseConfigured } from './db';
 import {
   getAppUrl,
   getOAuthCallbackUri,
   hasExplicitEncryptionKey,
   isTokenExpired,
-  readSessionFromCookie,
+  type OAuthSessionStore,
 } from './oauthHelpers';
 import { getMissingEnvVars, getOAuthConfigStatuses } from './oauthRegistry';
 
@@ -22,7 +23,7 @@ const EXPECTED_HANDLES: Record<Platform, string> = {
 };
 
 export function buildDiagnosticsReport(
-  sessionCookie: string | undefined,
+  session: OAuthSessionStore | null,
   req?: Request,
   geminiProbe?: {
     configured: boolean;
@@ -33,7 +34,6 @@ export function buildDiagnosticsReport(
 ): LiveDiagnosticsReport {
   const appUrl = getAppUrl(req);
   const oauthConfigs = getOAuthConfigStatuses(appUrl);
-  const session = readSessionFromCookie(sessionCookie);
   const geminiKey = process.env['GEMINI_API_KEY']?.trim();
   const geminiConfigured = Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY');
 
@@ -99,6 +99,7 @@ export function buildDiagnosticsReport(
   return {
     checkedAt: new Date().toISOString(),
     encryptionKeyConfigured: hasExplicitEncryptionKey(),
+    databaseConfigured: isDatabaseConfigured(),
     geminiConfigured: geminiProbe ? geminiProbe.configured : geminiConfigured,
     geminiReachable: geminiProbe ? geminiProbe.reachable : null,
     geminiLatencyMs: geminiProbe ? geminiProbe.latencyMs : null,

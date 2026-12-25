@@ -1,4 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "functions": {
+    "src/app/api/cron/sync/route.ts": {
+      "maxDuration": 300,
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "hourly-sync": {
+      "schedule": "7 * * * *",
+      "timezone": "Asia/Jakarta",
+      "function": "api/cron/sync"
+    }
+  }
 }

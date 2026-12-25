@@ -300,6 +300,24 @@ export interface FollowerSnapshot {
   followers: number;
 }
 
+/** Views gained on one day, for posts of one platform. */
+export interface ViewGainPoint {
+  date: string; // YYYY-MM-DD, WIB
+  platform: Platform;
+  views: number;
+}
+
+/** Everything the database holds for one workspace. */
+export interface LiveWorkspaceSnapshot {
+  accounts: SocialAccount[];
+  items: ContentItem[];
+  comments: AudienceComment[];
+  logs: SyncLogEntry[];
+  followerHistory: FollowerSnapshot[];
+  viewGains: ViewGainPoint[];
+  lastSyncedAtIso: string | null;
+}
+
 export interface PlatformComparisonMetric {
   platform: Platform;
   handle: string;
@@ -358,6 +376,7 @@ export interface LivePlatformDiagnostic {
 export interface LiveDiagnosticsReport {
   checkedAt: string;
   encryptionKeyConfigured?: boolean;
+  databaseConfigured?: boolean;
   geminiConfigured: boolean;
   geminiReachable: boolean | null;
   geminiLatencyMs: number | null;

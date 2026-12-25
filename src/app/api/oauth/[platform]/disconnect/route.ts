@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isDatabaseConfigured } from '@/src/server/db';
+import { deleteAccount } from '@/src/server/liveStore';
 import {
   SESSION_COOKIE_NAME,
   getSessionCookieOptions,
@@ -22,7 +24,10 @@ export async function POST(
   }
   const platform = rawPlatform;
 
-  const { cookieValue } = removePlatformTokenFromSession(existingCookie, platform);
+  const { store, cookieValue } = removePlatformTokenFromSession(existingCookie, platform);
+  if (store.workspaceId && isDatabaseConfigured()) {
+    await deleteAccount(store.workspaceId, platform);
+  }
   const res = NextResponse.json({ ok: true, platform });
   if (existingCookie) {
     res.cookies.set(SESSION_COOKIE_NAME, cookieValue, getSessionCookieOptions(req));

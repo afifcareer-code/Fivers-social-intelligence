@@ -31,6 +31,7 @@ npm run check
      - `TIKTOK_CLIENT_KEY` & `TIKTOK_CLIENT_SECRET` (TikTok Display API v2)
    - Optional: `YOUTUBE_API_KEY` (reads public YouTube comments)
    - Optional: `META_GRAPH_VERSION` (defaults to `v25.0`)
+   - `DATABASE_URL` (Neon Postgres): connect a Neon database to the project under **Storage** and Vercel fills it in. Tables are created on first use. It stores content, comments, encrypted platform tokens, and daily history, and lets `/api/cron/sync` refresh every account hourly (schedule in `vercel.json`). Without it, data stays in the browser
    - Optional AI (when enabled): `GEMINI_API_KEY` & `GEMINI_MODEL` (defaults to `gemini-2.5-flash`)
 4. Trigger **Deploy / Redeploy**.
 

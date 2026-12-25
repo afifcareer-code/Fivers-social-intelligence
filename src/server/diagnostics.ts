@@ -4,6 +4,7 @@ import type {
   LivePlatformDiagnostic,
   Platform,
 } from '../types/uripTani';
+import { PLATFORMS } from '../utils/platforms';
 import {
   getAppUrl,
   getOAuthCallbackUri,
@@ -16,6 +17,7 @@ import { getMissingEnvVars, getOAuthConfigStatuses } from './oauthRegistry';
 const EXPECTED_HANDLES: Record<Platform, string> = {
   tiktok: '@urip.tani',
   instagram: '@urip.tani',
+  threads: '@urip.tani',
   youtube: 'UripTani.Brebes',
 };
 
@@ -35,7 +37,7 @@ export function buildDiagnosticsReport(
   const geminiKey = process.env['GEMINI_API_KEY']?.trim();
   const geminiConfigured = Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY');
 
-  const platforms: LivePlatformDiagnostic[] = (['tiktok', 'instagram', 'youtube'] as Platform[]).map(
+  const platforms: LivePlatformDiagnostic[] = PLATFORMS.map(
     (platform) => {
       const cfg = oauthConfigs.find((c) => c.platform === platform)!;
       const tokenBundle = session?.tokens?.[platform];
@@ -43,10 +45,10 @@ export function buildDiagnosticsReport(
       const envConfigured = cfg.configured;
       const hasToken = Boolean(tokenBundle?.accessToken);
       const expired = hasToken ? isTokenExpired(tokenBundle) : false;
-      // Instagram tokens are issued without an expiry, so a live one needs no refresh token.
+      // Instagram tokens have no expiry and Threads tokens renew themselves, so neither has a refresh token.
       const hasRefreshToken =
         cfg.configured &&
-        (platform === 'instagram'
+        (platform === 'instagram' || platform === 'threads'
           ? hasToken && !expired
           : Boolean(tokenBundle?.refreshToken));
       const effectivelyExpired = expired && !hasRefreshToken;

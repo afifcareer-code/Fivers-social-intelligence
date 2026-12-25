@@ -47,7 +47,7 @@ export function CrossPlatformView({
             Matched Cross-Platform Content ({groups.length} multi-platform series)
           </h2>
           <p className="text-xs text-[#4A5D52]">
-            Same or adapted content published across TikTok, Instagram, and YouTube Shorts
+            Same or adapted content published across TikTok, Instagram, Threads, and YouTube Shorts
           </p>
         </div>
 
@@ -214,7 +214,7 @@ export function PlatformDetailView({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-[#0F2419]/8">
           <div>
-            <div className="text-xs text-[#4A5D52]">Published Videos</div>
+            <div className="text-xs text-[#4A5D52]">Published Posts</div>
             <div className="text-xl font-bold font-mono-num text-[#0F2419]">{platItems.length}</div>
           </div>
           <div>

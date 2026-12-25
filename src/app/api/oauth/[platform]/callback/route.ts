@@ -10,7 +10,7 @@ import {
   upsertPlatformTokenInSession,
 } from '@/src/server/oauthHelpers';
 import { exchangeOAuthCode } from '@/src/server/oauthRegistry';
-import type { Platform } from '@/src/types/uripTani';
+import { isPlatform } from '@/src/utils/platforms';
 
 function htmlResponse(html: string, status = 200) {
   return new NextResponse(html, {
@@ -24,10 +24,10 @@ export async function GET(
   context: { params: Promise<{ platform: string }> }
 ) {
   const { platform: rawPlatform } = await context.params;
-  if (!['instagram', 'tiktok', 'youtube'].includes(rawPlatform)) {
+  if (!isPlatform(rawPlatform)) {
     return htmlResponse(renderOAuthCallbackHtml(false, 'youtube', 'Unsupported platform'), 400);
   }
-  const platform = rawPlatform as Platform;
+  const platform = rawPlatform;
 
   const url = req.nextUrl;
   const error = url.searchParams.get('error') ?? undefined;

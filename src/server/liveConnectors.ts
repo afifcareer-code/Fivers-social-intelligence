@@ -1116,4 +1116,275 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
   };
 }
 
+const THREADS_API = 'https://graph.threads.com/v1.0';
+
+interface ThreadsPost {
+  id: string;
+  media_type?: string;
+  media_url?: string;
+  thumbnail_url?: string;
+  permalink?: string;
+  text?: string;
+  timestamp?: string;
+}
+
+export async function fetchThreadsLiveSnapshot(accessToken: string): Promise<LiveFetchResult> {
+  const now = new Date();
+  const token = encodeURIComponent(accessToken);
+
+  const profileResp = await fetch(
+    `${THREADS_API}/me?fields=id,username,name,threads_profile_picture_url&access_token=${token}`
+  );
+  const profile = (await profileResp.json()) as {
+    id?: string;
+    username?: string;
+    name?: string;
+    threads_profile_picture_url?: string;
+    error?: { message?: string };
+  };
+  if (!profileResp.ok || !profile.id) {
+    throw new Error(profile.error?.message || `Threads profile API returned ${profileResp.status}`);
+  }
+
+  const followers = await fetchThreadsFollowers(token);
+  const handle = profile.username ? `@${profile.username}` : profile.name || 'Threads Account';
+  const avatarUrl = profile.threads_profile_picture_url || '';
+  const account: SocialAccount = {
+    id: `live_th_${profile.id}`,
+    platform: 'threads',
+    handle,
+    displayName: profile.name || handle,
+    avatarUrl,
+    status: 'connected',
+    mode: 'oauth',
+    followers,
+    lastSyncAt: formatWibDateTime(now),
+    nextSyncAt: formatWibDateTime(new Date(now.getTime() + 15 * 60 * 1000)),
+    apiCapabilities: {
+      supportsReach: false,
+      supportsSaves: false,
+      supportsRetention: false,
+      supportsComments: true,
+      supportsFollowerAttribution: false,
+      notes:
+        'Live Threads API connected (views, likes, replies, shares). Shares include reposts and quotes. Reach, saves, and retention are not provided by the API.',
+    },
+  };
+
+  const postsResp = await fetch(
+    `${THREADS_API}/me/threads?fields=id,media_type,media_url,thumbnail_url,permalink,text,timestamp&limit=50&access_token=${token}`
+  );
+  const postsJson = (await postsResp.json()) as {
+    data?: ThreadsPost[];
+    error?: { message?: string };
+  };
+  if (!postsResp.ok) {
+    throw new Error(postsJson.error?.message || `Threads posts API returned ${postsResp.status}`);
+  }
+
+  // Reposts of other people's posts carry no insights of our own.
+  const posts = (postsJson.data ?? []).filter((p) => p.media_type !== 'REPOST_FACADE');
+
+  const items: ContentItem[] = await mapWithConcurrency(posts, 6, async (post) => {
+    const metrics = await fetchThreadsPostMetrics(post.id, token);
+    const text = post.text || '';
+    const title = text.split('\n')[0]?.slice(0, 80) || 'Threads post';
+    const pillar = inferBasicPillar(text);
+    const hookType = inferBasicHookType(title);
+    const er = computeEngagementRate({ ...metrics, saves: null, reach: null });
+
+    return {
+      id: `live_th_${post.id}`,
+      platform: 'threads',
+      platformContentId: post.id,
+      accountId: account.id,
+      crossPlatformGroupId: null,
+      title,
+      caption: text,
+      description: text,
+      contentType: 'Thread',
+      publishedAt: post.timestamp || now.toISOString(),
+      url: post.permalink || 'https://www.threads.com',
+      thumbnailUrl:
+        post.thumbnail_url || (post.media_type === 'IMAGE' && post.media_url) || avatarUrl,
+      mediaUrl: post.media_url || null,
+      duration: null,
+      ...metrics,
+      saves: null,
+      reach: null,
+      impressions: null,
+      watchTime: null,
+      averageWatchDuration: null,
+      retentionRate: null,
+      completionRate: null,
+      followerChange: null,
+      engagementRate: er.rate,
+      engagementFormula: er.formula,
+      hashtags: text.match(/#[\w]+/g) ?? [],
+      mentions: text.match(/@[\w.]+/g) ?? [],
+      analyzed: false,
+      analysisVersion: null,
+      analysis: {
+        parentPillar: pillar,
+        contentPillar: pillar,
+        topic: title,
+        format: 'Thread',
+        hookType,
+        hookText: title,
+        durationCategory: 'Under 15s',
+        tone: 'Authentic',
+        cta: 'Reply',
+        visualStyle: 'Threads Post',
+        audienceIntent: 'Discussion',
+        structure: {
+          hook: title,
+          problem: null,
+          context: 'Fetched live from Threads API',
+          explanation: text.slice(0, 140) || 'First-party Threads metrics ingested.',
+          demonstration: null,
+          story: null,
+          payoff: 'First-party Threads metrics',
+          cta: 'Reply',
+        },
+        visual: {
+          mainSubject: title,
+          environment: 'Live Threads Account',
+          cameraAngle: 'Standard',
+          shotType: post.media_type || 'TEXT_POST',
+          cameraMovement: 'Standard',
+          visualComposition: 'Standard',
+          people: handle,
+          animals: null,
+          farmingActivities: pillar,
+          objects: [],
+          onScreenText: null,
+          visualStyle: 'Threads Post',
+        },
+        audio: {
+          speech: false,
+          voiceover: false,
+          music: null,
+          soundEffects: false,
+          speechPacing: 'No Speech',
+          tone: 'Authentic',
+        },
+        aiVerdict: 'Live first-party Threads API record.',
+        whatToRepeat: ['Monitor views and reply ratio'],
+        whatToImprove: ['Compare question posts with statement posts'],
+        analysisVersion: 'live-metadata-v2',
+        model: 'threads-api',
+        analyzedAt: now.toISOString(),
+      },
+    };
+  });
+
+  const commentBatches = await mapWithConcurrency(pickCommentedItems(items), 4, (item) =>
+    fetchThreadsReplies(item, token, now)
+  );
+  const comments = commentBatches.flat();
+
+  return {
+    account,
+    items,
+    comments,
+    message: `Fetched ${items.length} posts and ${comments.length} replies from Threads (${handle}).`,
+  };
+}
+
+async function fetchThreadsFollowers(token: string): Promise<number> {
+  try {
+    const resp = await fetch(
+      `${THREADS_API}/me/threads_insights?metric=followers_count&access_token=${token}`
+    );
+    if (!resp.ok) return 0;
+    const json = (await resp.json()) as {
+      data?: Array<{ total_value?: { value?: number } }>;
+    };
+    return json.data?.[0]?.total_value?.value ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function fetchThreadsPostMetrics(
+  postId: string,
+  token: string
+): Promise<Pick<ContentItem, 'views' | 'likes' | 'comments' | 'shares'>> {
+  const found = new Map<string, number>();
+  // Meta marks views and shares as "in development", so fall back to the stable metrics.
+  for (const metric of ['views,likes,replies,reposts,quotes,shares', 'likes,replies,reposts,quotes']) {
+    try {
+      const resp = await fetch(
+        `${THREADS_API}/${encodeURIComponent(postId)}/insights?metric=${metric}&access_token=${token}`
+      );
+      if (!resp.ok) continue;
+      const json = (await resp.json()) as {
+        data?: Array<{
+          name: string;
+          values?: Array<{ value?: number }>;
+          total_value?: { value?: number };
+        }>;
+      };
+      for (const m of json.data ?? []) {
+        const value = m.values?.[0]?.value ?? m.total_value?.value;
+        if (typeof value === 'number') found.set(m.name, value);
+      }
+      break;
+    } catch {
+      // Keep the post without metrics rather than failing the whole sync
+    }
+  }
+
+  const shareParts = ['reposts', 'quotes', 'shares'].filter((name) => found.has(name));
+  return {
+    views: found.get('views') ?? null,
+    likes: found.get('likes') ?? null,
+    comments: found.get('replies') ?? null,
+    shares: shareParts.length
+      ? shareParts.reduce((sum, name) => sum + (found.get(name) ?? 0), 0)
+      : null,
+  };
+}
+
+async function fetchThreadsReplies(
+  item: ContentItem,
+  token: string,
+  now: Date
+): Promise<AudienceComment[]> {
+  try {
+    const resp = await fetch(
+      `${THREADS_API}/${encodeURIComponent(item.platformContentId)}/replies?fields=id,text,username,timestamp,is_reply_owned_by_me&access_token=${token}`
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as {
+      data?: Array<{
+        id: string;
+        text?: string;
+        username?: string;
+        timestamp?: string;
+        is_reply_owned_by_me?: boolean;
+      }>;
+    };
+    return (json.data ?? []).flatMap((reply) => {
+      if (!reply.text || reply.is_reply_owned_by_me) return [];
+      return [
+        {
+          id: `live_th_c_${reply.id}`,
+          contentId: item.id,
+          contentTitle: item.title,
+          platform: 'threads' as const,
+          authorHandle: reply.username ? `@${reply.username}` : 'Viewer',
+          body: reply.text,
+          likeCount: 0,
+          publishedAt: reply.timestamp || now.toISOString(),
+          ...classifyCommentIntent(reply.text),
+          keywords: [],
+        },
+      ];
+    });
+  } catch {
+    return [];
+  }
+}
+
 export { assignCrossPlatformGroups };

@@ -3,6 +3,7 @@ import { buildDiagnosticsReport } from '@/src/server/diagnostics';
 import {
   assignCrossPlatformGroups,
   fetchInstagramLiveSnapshot,
+  fetchThreadsLiveSnapshot,
   fetchTikTokLiveSnapshot,
   fetchYouTubeLiveSnapshot,
 } from '@/src/server/liveConnectors';
@@ -14,6 +15,7 @@ import {
   serializeSessionCookie,
 } from '@/src/server/oauthHelpers';
 import { ensureFreshPlatformToken } from '@/src/server/oauthRegistry';
+import { PLATFORMS, isPlatform } from '@/src/utils/platforms';
 import type {
   AudienceComment,
   ContentItem,
@@ -50,11 +52,8 @@ export async function POST(req: NextRequest) {
   }
 
   const requestedPlatforms: Platform[] = Array.isArray(body.platforms)
-    ? body.platforms.filter(
-        (p): p is Platform =>
-          typeof p === 'string' && ['tiktok', 'instagram', 'youtube'].includes(p)
-      )
-    : (['tiktok', 'instagram', 'youtube'] as Platform[]);
+    ? body.platforms.filter(isPlatform)
+    : PLATFORMS;
 
   const accounts: SocialAccount[] = [];
   const rawItems: ContentItem[] = [];
@@ -94,7 +93,9 @@ export async function POST(req: NextRequest) {
             ? await fetchYouTubeLiveSnapshot(fresh.bundle.accessToken)
             : platform === 'tiktok'
               ? await fetchTikTokLiveSnapshot(fresh.bundle.accessToken)
-              : await fetchInstagramLiveSnapshot(fresh.bundle.accessToken);
+              : platform === 'threads'
+                ? await fetchThreadsLiveSnapshot(fresh.bundle.accessToken)
+                : await fetchInstagramLiveSnapshot(fresh.bundle.accessToken);
 
         session.tokens[platform] = {
           ...fresh.bundle,

@@ -1,6 +1,6 @@
 # Fivers Social Intelligence (UripTani)
 
-Cross-platform social media analytics and content intelligence workspace across **TikTok**, **Instagram**, and **YouTube** with dual isolated modes (**Data Demo** and **Data Live**).
+Cross-platform social media analytics and content intelligence workspace across **TikTok**, **Instagram**, **Threads**, and **YouTube** with dual isolated modes (**Data Demo** and **Data Live**).
 
 ## Local Development
 
@@ -27,6 +27,7 @@ npm run check
    - Optional OAuth credentials per platform:
      - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` (YouTube Data + Analytics API)
      - `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` & `INSTAGRAM_LOGIN_CONFIG_ID` (Instagram API with Unified login; Meta app ID and secret, plus a Facebook Login for Business configuration)
+     - `THREADS_APP_ID` & `THREADS_APP_SECRET` (Threads API; separate values inside the same Meta app)
      - `TIKTOK_CLIENT_KEY` & `TIKTOK_CLIENT_SECRET` (TikTok Display API v2)
    - Optional: `YOUTUBE_API_KEY` (reads public YouTube comments)
    - Optional: `META_GRAPH_VERSION` (defaults to `v25.0`)

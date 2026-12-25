@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS social_accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  platform TEXT NOT NULL CHECK (platform IN ('tiktok', 'instagram', 'youtube')),
+  platform TEXT NOT NULL CHECK (platform IN ('tiktok', 'instagram', 'threads', 'youtube')),
   platform_account_id TEXT NOT NULL,
   handle TEXT NOT NULL,
   display_name TEXT NOT NULL,
@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS content_pillars (
 CREATE TABLE IF NOT EXISTS content (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id UUID NOT NULL REFERENCES social_accounts(id) ON DELETE CASCADE,
-  platform TEXT NOT NULL CHECK (platform IN ('tiktok', 'instagram', 'youtube')),
+  platform TEXT NOT NULL CHECK (platform IN ('tiktok', 'instagram', 'threads', 'youtube')),
   platform_content_id TEXT NOT NULL,
   cross_platform_group_id TEXT,
   title TEXT NOT NULL,
@@ -185,7 +185,7 @@ CREATE TABLE IF NOT EXISTS sync_jobs (
 CREATE TABLE IF NOT EXISTS sync_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   sync_job_id UUID NOT NULL REFERENCES sync_jobs(id) ON DELETE CASCADE,
-  platform TEXT NOT NULL CHECK (platform IN ('tiktok', 'instagram', 'youtube')),
+  platform TEXT NOT NULL CHECK (platform IN ('tiktok', 'instagram', 'threads', 'youtube')),
   level TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),
   message TEXT NOT NULL,
   items_processed INTEGER NOT NULL DEFAULT 0,

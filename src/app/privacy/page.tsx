@@ -10,7 +10,7 @@ const SECTIONS: Array<{ title: string; body: string[] }> = [
   {
     title: 'Data yang dibaca',
     body: [
-      'Setelah Anda memberi izin, aplikasi membaca data akun Anda sendiri dari YouTube, TikTok, atau Instagram: nama dan foto profil, jumlah pengikut, daftar konten, angka performa konten, dan komentar publik bila platformnya menyediakan.',
+      'Setelah Anda memberi izin, aplikasi membaca data akun Anda sendiri dari YouTube, TikTok, Instagram, atau Threads: nama dan foto profil, jumlah pengikut, daftar konten, angka performa konten, dan komentar publik bila platformnya menyediakan.',
       'Izin yang diminta hanya untuk membaca. Aplikasi tidak bisa mengunggah, mengubah, atau menghapus konten Anda.',
       'Pengecualian: Meta tidak menyediakan izin baca saja untuk komentar Instagram, sehingga layar izinnya menyebut pengelolaan komentar. Aplikasi ini hanya membaca komentar, tidak membalas atau menghapusnya.',
     ],

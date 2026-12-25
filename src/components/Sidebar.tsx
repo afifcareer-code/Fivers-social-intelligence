@@ -28,6 +28,7 @@ export type NavRoute =
   | 'analytics-cross-platform'
   | 'analytics-tiktok'
   | 'analytics-instagram'
+  | 'analytics-threads'
   | 'analytics-youtube'
   | 'content-all'
   | 'content-top'
@@ -47,6 +48,7 @@ export type NavRoute =
 const PLATFORM_SUB_ITEMS: Array<{ id: NavRoute; label: string }> = [
   { id: 'analytics-tiktok', label: 'TikTok' },
   { id: 'analytics-instagram', label: 'Instagram' },
+  { id: 'analytics-threads', label: 'Threads' },
   { id: 'analytics-youtube', label: 'YouTube' },
 ];
 
@@ -75,6 +77,7 @@ export const ROUTE_TITLES: Record<NavRoute, { section: string; title: string }> 
   'analytics-cross-platform': { section: 'Analytics', title: 'Cross-Platform Comparison' },
   'analytics-tiktok': { section: 'Analytics', title: 'TikTok (@urip.tani)' },
   'analytics-instagram': { section: 'Analytics', title: 'Instagram (@urip.tani)' },
+  'analytics-threads': { section: 'Analytics', title: 'Threads (@urip.tani)' },
   'analytics-youtube': { section: 'Analytics', title: 'YouTube (UripTani.Brebes)' },
   'content-all': { section: 'Content', title: 'All Published Content' },
   'content-top': { section: 'Content', title: 'Top Content Ranking' },
@@ -201,7 +204,7 @@ export function Sidebar({
               />
               <span>Cross-Platform</span>
             </button>
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-2 gap-1">
               {PLATFORM_SUB_ITEMS.map((item) => {
                 const active = activeRoute === item.id;
                 return (

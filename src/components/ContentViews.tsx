@@ -108,6 +108,7 @@ export function ContentListView({
               <option value="all">All Platforms</option>
               <option value="tiktok">TikTok</option>
               <option value="instagram">Instagram</option>
+              <option value="threads">Threads</option>
               <option value="youtube">YouTube</option>
             </select>
           </label>
@@ -143,6 +144,7 @@ export function ContentListView({
               <option value="YouTube Shorts">YouTube Shorts</option>
               <option value="Long Video">Long Video</option>
               <option value="Carousel">Carousel</option>
+              <option value="Thread">Thread</option>
             </select>
           </label>
 

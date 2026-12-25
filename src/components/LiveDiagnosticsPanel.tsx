@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { LiveDiagnosticsReport, Platform } from '../types/uripTani';
 import { platformLabel } from '../utils/formatters';
+import { PLATFORMS } from '../utils/platforms';
 
 interface LiveDiagnosticsPanelProps {
   diagnostics: LiveDiagnosticsReport | null;
@@ -63,7 +64,7 @@ export function LiveDiagnosticsPanel({
               <Activity className="w-3.5 h-3.5" />
             </span>
             <h2 className="text-sm font-bold font-display text-slate-900">
-              Channel Telemetry ({connectedCount}/3 OAuth Active)
+              Channel Telemetry ({connectedCount}/{PLATFORMS.length} OAuth Active)
             </h2>
             {lastSyncedLabel && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-100 border border-slate-200 text-slate-600">
@@ -73,7 +74,7 @@ export function LiveDiagnosticsPanel({
             )}
           </div>
           <p className="text-[11.5px] text-slate-500">
-            Hubungkan akun TikTok, Instagram, dan YouTube untuk menarik data langsung dari platformnya.
+            Hubungkan akun TikTok, Instagram, Threads, dan YouTube untuk menarik data langsung dari platformnya.
           </p>
         </div>
 
@@ -123,7 +124,7 @@ export function LiveDiagnosticsPanel({
       )}
 
       {/* Per-Platform Live Connector Diagnostics */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {(diagnostics?.platforms ?? []).map((p) => {
           const isReady = p.state === 'ready_synced' || p.state === 'connected_pending_sync';
           const isError = p.state === 'sync_error' || p.state === 'token_expired';

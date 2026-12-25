@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getOAuthConfigStatuses, buildOAuthAuthorizeUrl } from './oauthRegistry';
+import {
+  buildOAuthAuthorizeUrl,
+  ensureFreshPlatformToken,
+  exchangeOAuthCode,
+  getOAuthConfigStatuses,
+} from './oauthRegistry';
 import { upsertPlatformTokenInSession, readSessionFromCookie } from './oauthHelpers';
 
 function withEnv(values: Record<string, string>, run: () => void) {
@@ -35,7 +40,7 @@ test('login is refused in production until TOKEN_ENCRYPTION_KEY is set', () => {
   });
 });
 
-test('a session with all three platforms fits in one browser cookie', () => {
+test('a session with all four platforms fits in one browser cookie', () => {
   withEnv({ TOKEN_ENCRYPTION_KEY: 'secret' }, () => {
     const base = {
       connectedHandle: '@urip.tani',
@@ -50,6 +55,7 @@ test('a session with all three platforms fits in one browser cookie', () => {
       ['youtube', 260, 110],
       ['tiktok', 80, 80],
       ['instagram', 260, 0],
+      ['threads', 260, 0],
     ] as const) {
       cookie = upsertPlatformTokenInSession(cookie, {
         ...base,
@@ -59,6 +65,51 @@ test('a session with all three platforms fits in one browser cookie', () => {
       }).cookieValue;
     }
     assert.ok(cookie!.length < 3900, `cookie is ${cookie!.length} bytes`);
-    assert.equal(Object.keys(readSessionFromCookie(cookie)!.tokens).length, 3);
+    assert.equal(Object.keys(readSessionFromCookie(cookie)!.tokens).length, 4);
   });
+});
+
+async function withFetch(replies: Record<string, unknown>, run: (urls: string[]) => Promise<void>) {
+  const before = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (input: string) => {
+    urls.push(input);
+    return new Response(JSON.stringify(replies[new URL(input).pathname]));
+  }) as typeof fetch;
+  try {
+    await run(urls);
+  } finally {
+    globalThis.fetch = before;
+  }
+}
+
+test('Threads login swaps the one-hour token for the 60-day one', async () => {
+  await withFetch(
+    {
+      '/oauth/access_token': { access_token: 'short' },
+      '/access_token': { access_token: 'long', expires_in: 5183944 },
+    },
+    async (urls) => {
+      const tokens = await exchangeOAuthCode('threads', 'code', 'https://example.com');
+      assert.equal(tokens.accessToken, 'long');
+      assert.ok(tokens.expiresAt! > Date.now() + 59 * 86_400_000);
+      assert.match(urls[1], /grant_type=th_exchange_token/);
+      assert.match(urls[1], /access_token=short/);
+    }
+  );
+});
+
+test('a Threads token is renewed before it expires, not after', async () => {
+  const day = 86_400_000;
+  const bundle = { platform: 'threads' as const, accessToken: 'old', connectedAt: '' };
+  await withFetch(
+    { '/refresh_access_token': { access_token: 'new', expires_in: 5183944 } },
+    async (urls) => {
+      const early = await ensureFreshPlatformToken('threads', { ...bundle, expiresAt: Date.now() + 40 * day });
+      assert.equal(early.refreshed, false);
+      assert.equal(urls.length, 0);
+      const late = await ensureFreshPlatformToken('threads', { ...bundle, expiresAt: Date.now() + 5 * day });
+      assert.equal(late.bundle.accessToken, 'new');
+    }
+  );
 });

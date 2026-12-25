@@ -17,7 +17,7 @@ const STARTER_PROMPTS = [
   'Apa 5 hook terbaik saya dan kenapa?',
   'Kenapa ada video yang views-nya turun jauh bulan ini?',
   'Kalau saya cuma bisa upload 3 kali minggu depan, apa yang harus saya upload?',
-  'Bandingkan performa TikTok, Instagram, dan YouTube saya.',
+  'Bandingkan performa TikTok, Instagram, Threads, dan YouTube saya.',
 ];
 
 interface AiAnalystViewProps {

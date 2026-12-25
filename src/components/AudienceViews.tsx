@@ -39,6 +39,7 @@ export function CommentsFeedView({ comments }: { comments: AudienceComment[] }) 
             <option value="all">All Platforms</option>
             <option value="tiktok">TikTok</option>
             <option value="instagram">Instagram</option>
+            <option value="threads">Threads</option>
             <option value="youtube">YouTube</option>
           </select>
 
@@ -61,7 +62,7 @@ export function CommentsFeedView({ comments }: { comments: AudienceComment[] }) 
       <section className="bg-white border border-[#0F2419]/10 rounded-xl divide-y divide-[#0F2419]/8">
         {filtered.length === 0 ? (
           <div className="p-6 text-xs text-[#4A5D52]">
-            No comments available for the current mode or filter. In Data Live mode, YouTube and Instagram sync comment threads once connected via OAuth (TikTok Display API does not expose comment text).
+            No comments available for the current mode or filter. In Data Live mode, YouTube, Instagram, and Threads sync comments once connected via OAuth (TikTok Display API does not expose comment text).
           </div>
         ) : (
           filtered.map((comment) => (

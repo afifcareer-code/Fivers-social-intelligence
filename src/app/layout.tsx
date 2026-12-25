@@ -24,11 +24,11 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'UripTani Social Intelligence',
   description:
-    'AI-powered cross-platform social media analytics and content intelligence for UripTani across TikTok, Instagram, and YouTube.',
+    'AI-powered cross-platform social media analytics and content intelligence for UripTani across TikTok, Instagram, Threads, and YouTube.',
   openGraph: {
     title: 'UripTani Social Intelligence',
     description:
-      'AI-powered cross-platform social media analytics and content intelligence for UripTani across TikTok, Instagram, and YouTube.',
+      'AI-powered cross-platform social media analytics and content intelligence for UripTani across TikTok, Instagram, Threads, and YouTube.',
     type: 'website',
   },
   twitter: {

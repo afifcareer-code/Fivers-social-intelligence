@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import type { ContentItem, StrategyDayRecommendation } from '../types/uripTani';
+import type { ContentItem, Platform, StrategyDayRecommendation } from '../types/uripTani';
+import { PLATFORMS } from '../utils/platforms';
 
 async function withGeminiRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
   let lastError: unknown;
@@ -277,7 +278,7 @@ ${JSON.stringify(params.context)}`;
     }>;
   };
 
-  const validPlatforms = new Set(['tiktok', 'instagram', 'youtube']);
+  const validPlatforms = new Set<string>(PLATFORMS);
   const recommendations: StrategyDayRecommendation[] = (
     parsed.recommendations ?? []
   )
@@ -288,7 +289,7 @@ ${JSON.stringify(params.context)}`;
       hook: item.hook || 'Kenapa biaya pakan bisa turun tanpa nurunin telur?',
       format: item.format || 'Farm POV · 20-25s Short',
       platform: validPlatforms.has(String(item.platform).toLowerCase())
-        ? (String(item.platform).toLowerCase() as 'tiktok' | 'instagram' | 'youtube')
+        ? (String(item.platform).toLowerCase() as Platform)
         : 'tiktok',
       reason: item.reason || 'Aligned with UripTani top-performing Content DNA.',
       evidenceRef:

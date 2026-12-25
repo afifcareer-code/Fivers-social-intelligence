@@ -7,17 +7,17 @@ import {
   getStateCookieOptions,
 } from '@/src/server/oauthHelpers';
 import { buildOAuthAuthorizeUrl } from '@/src/server/oauthRegistry';
-import type { Platform } from '@/src/types/uripTani';
+import { isPlatform } from '@/src/utils/platforms';
 
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ platform: string }> }
 ) {
   const { platform: rawPlatform } = await context.params;
-  if (!['instagram', 'tiktok', 'youtube'].includes(rawPlatform)) {
+  if (!isPlatform(rawPlatform)) {
     return NextResponse.json({ error: 'Unsupported platform' }, { status: 400 });
   }
-  const platform = rawPlatform as Platform;
+  const platform = rawPlatform;
   const appUrl = getAppUrl(req);
 
   const { state, cookieValue } = createOAuthState(platform);

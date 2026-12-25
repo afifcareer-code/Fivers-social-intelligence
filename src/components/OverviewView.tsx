@@ -25,6 +25,7 @@ import {
   formatShortDate,
   platformLabel,
 } from '../utils/formatters';
+import { PLATFORMS } from '../utils/platforms';
 import { AnimatedMetricNumber } from './AnimatedMetricNumber';
 import {
   ContentPillarChart,
@@ -101,7 +102,7 @@ export function OverviewView({
             </div>
             <div className="text-[11px] text-slate-500">
               {dataMode === 'live'
-                ? `Live API · ${kpis.connectedPlatformCount}/3 active`
+                ? `Live API · ${kpis.connectedPlatformCount}/${PLATFORMS.length} active`
                 : `Demo snapshot · ${kpis.connectedPlatformCount} platforms`}
             </div>
           </div>
@@ -227,7 +228,7 @@ export function OverviewView({
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
               {items.length === 0 ? (
-                'Connect YouTube, Instagram, or TikTok above to see real metrics.'
+                'Connect YouTube, Instagram, Threads, or TikTok above to see real metrics.'
               ) : questionHook && statementHook ? (
                 <>
                   Question hooks averaged{' '}

@@ -20,6 +20,7 @@ import type {
   TimeframeFilter,
   UnderperformingItem,
 } from '../types/uripTani';
+import { PLATFORMS } from './platforms';
 
 export function computeEngagementRate(metrics: {
   likes: number | null;
@@ -219,7 +220,7 @@ export function computePlatformComparison(
   items: ContentItem[],
   accounts: SocialAccount[]
 ): PlatformComparisonMetric[] {
-  const platforms: Platform[] = ['tiktok', 'instagram', 'youtube'];
+  const platforms = PLATFORMS;
 
   return platforms.map((platform) => {
     const acc = accounts.find((a) => a.platform === platform);
@@ -446,7 +447,7 @@ export function detectUnderperformingContent(
   items: ContentItem[]
 ): UnderperformingItem[] {
   const platformMedians = new Map<Platform, number>();
-  const platforms: Platform[] = ['tiktok', 'instagram', 'youtube'];
+  const platforms = PLATFORMS;
 
   for (const plat of platforms) {
     const views = items
@@ -519,7 +520,7 @@ export function detectUnderperformingContent(
 function tokenizeContentSignature(item: ContentItem): Set<string> {
   const stopWords = new Set([
     'yang', 'dan', 'di', 'ke', 'dari', 'ini', 'itu', 'untuk', 'dengan', 'atau',
-    'bisa', 'ada', 'jadi', 'lebih', 'cara', 'tips', 'shorts', 'reels', 'tiktok',
+    'bisa', 'ada', 'jadi', 'lebih', 'cara', 'tips', 'shorts', 'reels', 'tiktok', 'threads',
     'video', 'part', 'the', 'and', 'for', 'with',
   ]);
   const raw = `${item.title} ${item.caption.slice(0, 120)}`
@@ -754,7 +755,7 @@ export function computeViewsTrendSeries(
 ): DailyTrendPoint[] {
   const byDate = new Map<
     string,
-    { tiktokViews: number; instagramViews: number; youtubeViews: number }
+    { tiktokViews: number; instagramViews: number; threadsViews: number; youtubeViews: number }
   >();
 
   for (const item of items) {
@@ -762,11 +763,13 @@ export function computeViewsTrendSeries(
     const cur = byDate.get(date) ?? {
       tiktokViews: 0,
       instagramViews: 0,
+      threadsViews: 0,
       youtubeViews: 0,
     };
     const views = item.views ?? 0;
     if (item.platform === 'tiktok') cur.tiktokViews += views;
     if (item.platform === 'instagram') cur.instagramViews += views;
+    if (item.platform === 'threads') cur.threadsViews += views;
     if (item.platform === 'youtube') cur.youtubeViews += views;
     byDate.set(date, cur);
   }
@@ -776,6 +779,6 @@ export function computeViewsTrendSeries(
     .map(([date, v]) => ({
       date,
       ...v,
-      totalViews: v.tiktokViews + v.instagramViews + v.youtubeViews,
+      totalViews: v.tiktokViews + v.instagramViews + v.threadsViews + v.youtubeViews,
     }));
 }

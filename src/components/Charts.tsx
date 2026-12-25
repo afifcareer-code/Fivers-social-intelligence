@@ -27,8 +27,8 @@ export function ViewsTrendChart({ data }: { data: DailyTrendPoint[] }) {
   const plotH = height - padTop - padBottom;
 
   const maxVal = Math.max(
-    10000,
-    ...data.map((d) => Math.max(d.totalViews, d.tiktokViews, d.instagramViews, d.youtubeViews))
+    10,
+    ...data.map((d) => d.totalViews)
   );
 
   const xFor = (idx: number) =>
@@ -63,6 +63,10 @@ export function ViewsTrendChart({ data }: { data: DailyTrendPoint[] }) {
             Instagram
           </span>
           <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-0.5 bg-[#6D5BD0] inline-block" />
+            Threads
+          </span>
+          <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-0.5 bg-[#F4A522] inline-block" />
             YouTube
           </span>
@@ -71,7 +75,8 @@ export function ViewsTrendChart({ data }: { data: DailyTrendPoint[] }) {
           <div className="font-mono-num text-[#0F2419]">
             {activePoint.date} · Total {formatCompactNumber(activePoint.totalViews)} (TT{' '}
             {formatCompactNumber(activePoint.tiktokViews)} / IG{' '}
-            {formatCompactNumber(activePoint.instagramViews)} / YT{' '}
+            {formatCompactNumber(activePoint.instagramViews)} / TH{' '}
+            {formatCompactNumber(activePoint.threadsViews)} / YT{' '}
             {formatCompactNumber(activePoint.youtubeViews)})
           </div>
         ) : (
@@ -83,7 +88,7 @@ export function ViewsTrendChart({ data }: { data: DailyTrendPoint[] }) {
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-56 overflow-visible"
         role="img"
-        aria-label="Views over time across TikTok, Instagram, and YouTube"
+        aria-label="Views over time across TikTok, Instagram, Threads, and YouTube"
       >
         {gridTicks.map((ratio) => {
           const y = padTop + plotH - ratio * plotH;
@@ -128,6 +133,12 @@ export function ViewsTrendChart({ data }: { data: DailyTrendPoint[] }) {
           d={buildPath((d) => d.instagramViews)}
           fill="none"
           stroke="#8B5E3C"
+          strokeWidth={1.75}
+        />
+        <path
+          d={buildPath((d) => d.threadsViews)}
+          fill="none"
+          stroke="#6D5BD0"
           strokeWidth={1.75}
         />
         <path
@@ -197,7 +208,9 @@ export function PlatformComparisonBars({
             ? '#0F2419'
             : p.platform === 'instagram'
               ? '#8B5E3C'
-              : '#F4A522';
+              : p.platform === 'threads'
+                ? '#6D5BD0'
+                : '#F4A522';
         return (
           <div key={p.platform} className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-3 text-sm">

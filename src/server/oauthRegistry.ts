@@ -22,6 +22,12 @@ const INSTAGRAM_ENV_VARS = [
   'INSTAGRAM_LOGIN_CONFIG_ID',
 ];
 
+/** Threads has its own login, with its own app ID and secret inside the same Meta app. */
+const THREADS_ENV_VARS = ['THREADS_APP_ID', 'THREADS_APP_SECRET'];
+const THREADS_SCOPES = ['threads_basic', 'threads_manage_insights', 'threads_read_replies'];
+/** Threads tokens last 60 days and can only be renewed while still valid. */
+const THREADS_REFRESH_BUFFER_MS = 14 * 24 * 60 * 60 * 1000;
+
 /** Names of the variables that still have no value, including the shared session key. */
 export function getMissingEnvVars(names: string[]): string[] {
   const missing = names.filter((name) => !process.env[name]?.trim());
@@ -43,6 +49,13 @@ export function getOAuthConfigStatuses(appUrl: string): OAuthConfigStatus[] {
         'instagram_manage_comments',
       ],
       oauthStartUrl: `${base}/api/oauth/instagram/start`,
+    },
+    {
+      platform: 'threads',
+      configured: getMissingEnvVars(THREADS_ENV_VARS).length === 0,
+      requiredEnvVars: THREADS_ENV_VARS,
+      requiredScopes: THREADS_SCOPES,
+      oauthStartUrl: `${base}/api/oauth/threads/start`,
     },
     {
       platform: 'tiktok',
@@ -105,6 +118,24 @@ export function buildOAuthAuthorizeUrl(
     return { url: `https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth?${params.toString()}` };
   }
 
+  if (platform === 'threads') {
+    const missingEnvVars = getMissingEnvVars(THREADS_ENV_VARS);
+    if (missingEnvVars.length > 0) {
+      return {
+        error: 'Threads OAuth credentials are not configured on the server.',
+        missingEnvVars,
+      };
+    }
+    const params = new URLSearchParams({
+      client_id: process.env['THREADS_APP_ID']!.trim(),
+      redirect_uri: callbackUrl,
+      scope: THREADS_SCOPES.join(','),
+      response_type: 'code',
+      state,
+    });
+    return { url: `https://threads.com/oauth/authorize?${params.toString()}` };
+  }
+
   if (platform === 'tiktok') {
     const clientKey = process.env['TIKTOK_CLIENT_KEY']?.trim();
     if (!clientKey || !process.env['TIKTOK_CLIENT_SECRET']?.trim()) {
@@ -140,6 +171,26 @@ export function buildOAuthAuthorizeUrl(
     state,
   });
   return { url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` };
+}
+
+async function requestThreadsToken(
+  url: string,
+  init?: RequestInit
+): Promise<{ accessToken: string; expiresAt?: number }> {
+  const resp = await fetch(url, init);
+  const data = (await resp.json()) as {
+    access_token?: string;
+    expires_in?: number;
+    error?: { message?: string };
+    error_message?: string;
+  };
+  if (!resp.ok || !data.access_token) {
+    throw new Error(data.error?.message || data.error_message || 'Threads OAuth token exchange failed');
+  }
+  return {
+    accessToken: data.access_token,
+    expiresAt: data.expires_in ? Date.now() + data.expires_in * 1000 : undefined,
+  };
 }
 
 export async function exchangeOAuthCode(
@@ -219,6 +270,28 @@ export async function exchangeOAuthCode(
       refreshToken: data.refresh_token,
       expiresAt: data.expires_in ? Date.now() + data.expires_in * 1000 : undefined,
     };
+  }
+
+  if (platform === 'threads') {
+    const clientSecret = process.env['THREADS_APP_SECRET']?.trim() || '';
+    const shortLived = await requestThreadsToken('https://graph.threads.com/oauth/access_token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: process.env['THREADS_APP_ID']?.trim() || '',
+        client_secret: clientSecret,
+        grant_type: 'authorization_code',
+        redirect_uri: redirectUri,
+        code,
+      }),
+    });
+    // The first token lasts one hour, so swap it for the 60-day one straight away.
+    const params = new URLSearchParams({
+      grant_type: 'th_exchange_token',
+      client_secret: clientSecret,
+      access_token: shortLived.accessToken,
+    });
+    return requestThreadsToken(`https://graph.threads.com/access_token?${params.toString()}`);
   }
 
   // Instagram through Unified login
@@ -329,6 +402,14 @@ export async function refreshPlatformAccessToken(
     };
   }
 
+  if (platform === 'threads') {
+    const params = new URLSearchParams({
+      grant_type: 'th_refresh_token',
+      access_token: bundle.accessToken,
+    });
+    return requestThreadsToken(`https://graph.threads.com/refresh_access_token?${params.toString()}`);
+  }
+
   // Instagram tokens from Unified login cannot be renewed; the user connects again if one expires.
   return null;
 }
@@ -341,7 +422,7 @@ export async function ensureFreshPlatformToken(
   refreshed: boolean;
   expiredWithoutRefresh: boolean;
 }> {
-  if (!isTokenExpiringSoon(bundle)) {
+  if (!isTokenExpiringSoon(bundle, platform === 'threads' ? THREADS_REFRESH_BUFFER_MS : undefined)) {
     return { bundle, refreshed: false, expiredWithoutRefresh: false };
   }
 

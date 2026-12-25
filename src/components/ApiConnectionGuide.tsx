@@ -77,6 +77,22 @@ const PLATFORM_GUIDES: PlatformGuideSpec[] = [
     dataNotes:
       'Returns followers, Reels/media insights (reach, views, likes, comments, saves, shares), and media comments. Retention curve stays N/A.',
   },
+  {
+    platform: 'threads',
+    title: 'Threads API',
+    handle: '@urip.tani',
+    portalName: 'Meta App Dashboard',
+    envVars: ['THREADS_APP_ID', 'THREADS_APP_SECRET'],
+    scopes: ['threads_basic', 'threads_manage_insights', 'threads_read_replies'],
+    steps: [
+      'Di aplikasi Meta yang sama dengan Instagram, buka use case "Access the Threads API" dan tambahkan izin threads_manage_insights serta threads_read_replies.',
+      'Di Settings use case itu, tempel Callback URL di samping ke Redirect Callback URLs.',
+      'Di App roles > Roles, tambahkan @urip.tani sebagai Threads Tester, lalu terima undangannya di Threads: Settings > Account > Website permissions.',
+      'Isi THREADS_APP_ID dan THREADS_APP_SECRET (nilai khusus Threads, berbeda dari milik Instagram) di Vercel, Redeploy, lalu klik Connect Threads.',
+    ],
+    dataNotes:
+      'Returns followers, posts, views, likes, replies, and shares (including reposts and quotes), plus reply text. Reach, saves, and retention are not provided.',
+  },
 ];
 
 export function ApiConnectionGuide({

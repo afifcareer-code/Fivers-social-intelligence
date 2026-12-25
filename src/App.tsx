@@ -107,6 +107,7 @@ import {
   savePersistedLiveSnapshot,
 } from './utils/liveStorage';
 import { launchPlatformOAuthPopup } from './utils/oauthPopup';
+import { PLATFORMS } from './utils/platforms';
 import {
   mergePlatformContentItems,
   parseStudioAnalyticsCsv,
@@ -126,20 +127,18 @@ const INITIAL_LIVE_ANALYST_MESSAGES: AnalystMessage[] = [
   {
     id: 'msg_welcome_live',
     role: 'assistant',
-    body: 'Mode Data Live aktif. Hubungkan akun TikTok, Instagram, atau YouTube lalu sinkronkan agar seluruh metrik analitik terbarui.',
+    body: 'Mode Data Live aktif. Hubungkan akun TikTok, Instagram, Threads, atau YouTube lalu sinkronkan agar seluruh metrik analitik terbarui.',
     evidenceCount: 0,
     timestamp: 'Now',
   },
 ];
-
-const ALL_PLATFORMS: Platform[] = ['tiktok', 'instagram', 'youtube'];
 
 function buildLiveAccounts(
   diagnostics: LiveDiagnosticsReport | null,
   syncedAccounts: SocialAccount[],
   liveItems: ContentItem[]
 ): SocialAccount[] {
-  return ALL_PLATFORMS.map((platform) => {
+  return PLATFORMS.map((platform) => {
     const synced = syncedAccounts.find((a) => a.platform === platform);
     const diag = diagnostics?.platforms.find((d) => d.platform === platform);
     const hasPlatformItems = liveItems.some((i) => i.platform === platform);
@@ -1074,7 +1073,7 @@ function UripTaniWorkspace() {
           setOauthFeedback(
             liveContentItems.length > 0
               ? 'Sesi login sudah berakhir, jadi data belum diperbarui. Hubungkan ulang akunnya di panel atas.'
-              : 'Belum ada sesi OAuth aktif. Hubungkan TikTok, Instagram, atau YouTube di panel atas.'
+              : 'Belum ada sesi OAuth aktif. Hubungkan TikTok, Instagram, Threads, atau YouTube di panel atas.'
           );
         } else {
           setOauthFeedback(
@@ -1329,7 +1328,7 @@ function UripTaniWorkspace() {
               className="hidden sm:inline-flex items-center bg-slate-100/90 p-0.5 rounded-xl border border-slate-200/80 gap-0.5"
               aria-label="Connected platform status"
             >
-              {(['tiktok', 'instagram', 'youtube'] as Platform[]).map((plat) => {
+              {PLATFORMS.map((plat) => {
                 const isActive = connectedPlatforms.has(plat);
                 const routeId = `analytics-${plat}` as NavRoute;
                 return (
@@ -1475,6 +1474,16 @@ function UripTaniWorkspace() {
             <PlatformDetailView
               platform="instagram"
               account={accounts.find((a) => a.platform === 'instagram')}
+              items={activeContent}
+              onSelectContent={setSelectedContent}
+              onGoConnections={() => setActiveRoute('connections-accounts')}
+            />
+          )}
+
+          {activeRoute === 'analytics-threads' && (
+            <PlatformDetailView
+              platform="threads"
+              account={accounts.find((a) => a.platform === 'threads')}
               items={activeContent}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}

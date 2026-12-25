@@ -41,11 +41,13 @@ export function formatShortDate(iso: string): string {
 export function platformLabel(platform: Platform): string {
   if (platform === 'tiktok') return 'TikTok';
   if (platform === 'instagram') return 'Instagram';
+  if (platform === 'threads') return 'Threads';
   return 'YouTube';
 }
 
 export function platformAccentColor(platform: Platform): string {
   if (platform === 'tiktok') return '#0F2419';
   if (platform === 'instagram') return '#8B5E3C';
+  if (platform === 'threads') return '#6D5BD0';
   return '#D97706';
 }

@@ -1,4 +1,4 @@
-export type Platform = 'tiktok' | 'instagram' | 'youtube';
+export type Platform = 'tiktok' | 'instagram' | 'threads' | 'youtube';
 
 export type DataProvenance =
   | 'first_party_api'
@@ -114,7 +114,7 @@ export interface ContentItem {
   caption: string;
   description: string;
 
-  contentType: 'Short Video' | 'Reels' | 'YouTube Shorts' | 'Long Video' | 'Carousel';
+  contentType: 'Short Video' | 'Reels' | 'YouTube Shorts' | 'Long Video' | 'Carousel' | 'Thread';
   publishedAt: string;
   url: string;
 
@@ -289,6 +289,7 @@ export interface DailyTrendPoint {
   date: string;
   tiktokViews: number;
   instagramViews: number;
+  threadsViews: number;
   youtubeViews: number;
   totalViews: number;
 }

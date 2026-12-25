@@ -5,7 +5,7 @@ import {
   isAllowedRequestOrigin,
   removePlatformTokenFromSession,
 } from '@/src/server/oauthHelpers';
-import type { Platform } from '@/src/types/uripTani';
+import { isPlatform } from '@/src/utils/platforms';
 
 export async function POST(
   req: NextRequest,
@@ -17,10 +17,10 @@ export async function POST(
   }
 
   const { platform: rawPlatform } = await context.params;
-  if (!['instagram', 'tiktok', 'youtube'].includes(rawPlatform)) {
+  if (!isPlatform(rawPlatform)) {
     return NextResponse.json({ error: 'Unsupported platform' }, { status: 400 });
   }
-  const platform = rawPlatform as Platform;
+  const platform = rawPlatform;
 
   const { cookieValue } = removePlatformTokenFromSession(existingCookie, platform);
   const res = NextResponse.json({ ok: true, platform });

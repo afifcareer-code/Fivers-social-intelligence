@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getConnector } from '@/src/connectors';
 import { getAppUrl } from '@/src/server/oauthHelpers';
 import { getOAuthConfigStatuses } from '@/src/server/oauthRegistry';
-import type { Platform } from '@/src/types/uripTani';
+import { PLATFORMS, isPlatform } from '@/src/utils/platforms';
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,8 +14,8 @@ export async function POST(req: NextRequest) {
     }
 
     const requestedPlatforms = Array.isArray(body.platforms)
-      ? (body.platforms as Platform[])
-      : (['tiktok', 'instagram', 'youtube'] as Platform[]);
+      ? body.platforms
+      : PLATFORMS;
 
     const now = new Date();
     const formatter = new Intl.DateTimeFormat('en-GB', {
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
 
     const results = await Promise.all(
       requestedPlatforms
-        .filter((p): p is Platform => ['tiktok', 'instagram', 'youtube'].includes(p))
+        .filter(isPlatform)
         .map(async (platform) => {
           const connector = getConnector(platform);
           const oauthInfo = oauthStatuses.find((s) => s.platform === platform);

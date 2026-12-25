@@ -5,12 +5,17 @@
     --font-display: var(--font-plus-jakarta), 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-sans: var(--font-dm-sans), 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --surface-canvas: #F3F5F8;
+    --surface-card: #FFFFFF;
+    --surface-rail: #0B1120;
+    --accent-primary: #10B981;
+    --accent-primary-dark: #059669;
   }
 
   html {
     font-family: var(--font-sans);
-    background-color: #F5F0E8;
-    color: #0F2419;
+    background-color: var(--surface-canvas);
+    color: #0F172A;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -22,4 +27,11 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+}
+
+.studio-card {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }

@@ -55,24 +55,26 @@ export function LiveDiagnosticsPanel({
   return (
     <section
       aria-label="Live integration diagnostics"
-      className="bg-white border border-[#0F2419]/12 rounded-xl p-5 space-y-4"
+      className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Activity className="w-4 h-4 text-[#2D6A4F]" />
-            <h2 className="text-base font-bold font-display text-[#0F2419]">
-              Live Platform Telemetry &amp; Sync Status ({connectedCount}/3 OAuth Active)
+            <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <Activity className="w-4 h-4" />
+            </span>
+            <h2 className="text-base font-bold font-display text-slate-900">
+              Live Platform Telemetry &amp; Sync ({connectedCount}/3 Active)
             </h2>
             {lastSyncedLabel && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FAF7F2] border border-[#0F2419]/12 text-[#0F2419]">
-                <Clock className="w-3 h-3 text-[#2D6A4F]" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 border border-slate-200 text-slate-700">
+                <Clock className="w-3 h-3 text-emerald-600" />
                 <span>{lastSyncedLabel}</span>
               </span>
             )}
           </div>
-          <p className="text-xs text-[#4A5D52]">
-            Tarik dan perbarui metrik performa konten langsung dari API resmi TikTok, Instagram, dan YouTube (atau perkaya lewat impor CSV Studio di halaman Accounts).
+          <p className="text-xs text-slate-500">
+            Tarik dan perbarui metrik performa konten langsung dari API resmi TikTok, Instagram, dan YouTube (atau perkaya lewat impor CSV Studio di menu Accounts).
           </p>
         </div>
 
@@ -81,10 +83,10 @@ export function LiveDiagnosticsPanel({
             <button
               type="button"
               onClick={onToggleAutoSync}
-              className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+              className={`px-3 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap ${
                 autoSyncEnabled
-                  ? 'bg-[#2D6A4F]/10 border-[#2D6A4F]/30 text-[#2D6A4F]'
-                  : 'bg-[#FAF7F2] border-[#0F2419]/15 text-[#4A5D52]'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
               }`}
             >
               Auto-Sync 15m: {autoSyncEnabled ? 'ON' : 'OFF'}
@@ -94,7 +96,7 @@ export function LiveDiagnosticsPanel({
             type="button"
             disabled={checkingHealth}
             onClick={onRunHealthCheck}
-            className="px-3.5 py-2 bg-[#2D6A4F] text-white text-xs font-semibold rounded-lg hover:bg-[#0F2419] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-3.5 py-2 bg-[#0B1120] text-white text-xs font-semibold rounded-xl hover:bg-[#10B981] hover:text-[#0B1120] disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
             <span>{checkingHealth ? 'Checking APIs...' : 'Check API Status'}</span>
@@ -103,16 +105,16 @@ export function LiveDiagnosticsPanel({
             <button
               type="button"
               onClick={onOpenGuide}
-              className="px-3.5 py-2 text-xs font-medium bg-[#FAF7F2] border border-[#0F2419]/15 text-[#0F2419] rounded-lg hover:bg-[#EDE5D8] inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 text-slate-800 rounded-xl hover:bg-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <BookOpen className="w-3.5 h-3.5 text-[#2D6A4F]" />
+              <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
               <span>Setup &amp; Import CSV</span>
             </button>
           )}
           <button
             type="button"
             onClick={onSwitchToDemo}
-            className="px-3.5 py-2 text-xs font-medium border border-[#0F2419]/15 text-[#0F2419] rounded-lg hover:bg-[#FAF7F2] whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-medium border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 whitespace-nowrap"
           >
             View Data Demo
           </button>

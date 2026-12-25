@@ -42,7 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="en"
       className={`${dmSans.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="bg-[#F5F0E8] text-[#0F2419] antialiased selection:bg-[#2D6A4F]/15 selection:text-[#0F2419]">
+      <body className="bg-[#F3F5F8] text-[#0F172A] antialiased selection:bg-[#10B981]/20 selection:text-[#0F172A]">
         {children}
       </body>
     </html>

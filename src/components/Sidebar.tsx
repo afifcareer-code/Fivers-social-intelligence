@@ -102,7 +102,7 @@ export const ROUTE_TITLES: Record<NavRoute, { section: string; title: string }> 
   'ai-insights': { section: 'AI Intelligence', title: 'Evidence-Based Insights' },
   'ai-gaps': { section: 'AI Intelligence', title: 'Content Gap Analysis' },
   'ai-strategy': { section: 'AI Intelligence', title: 'Content Strategy Generator' },
-  'connections-accounts': { section: 'Connections', title: 'Social Accounts' },
+  'connections-accounts': { section: 'Connections', title: 'Social Accounts & CSV Sync' },
   settings: { section: 'Settings', title: 'Workspace & Architecture' },
 };
 
@@ -133,28 +133,40 @@ export function Sidebar({
   }
 
   const navContent = (
-    <div className="flex flex-col h-full bg-[#0F2419] text-[#F5F0E8] overflow-hidden">
-      <div className="px-3.5 py-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0">
-          <div className="text-[14.5px] leading-tight font-bold font-display tracking-tight text-white truncate">
-            UripTani
+    <div className="flex flex-col h-full bg-[#0B1120] text-slate-200 overflow-hidden">
+      {/* Brand Header */}
+      <div className="px-4 py-3.5 border-b border-white/8 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#10B981] to-[#0EA5E9] flex items-center justify-center shadow-sm shrink-0">
+            <Activity className="w-4 h-4 text-[#0B1120] stroke-[2.5]" />
           </div>
-          <div className="text-[10px] leading-tight text-[#F5F0E8]/65 truncate">
-            Social Intelligence
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[14px] leading-tight font-bold font-display tracking-tight text-white truncate">
+                Fivers Intel
+              </span>
+              <span className="text-[9px] font-mono-num font-bold px-1.5 py-0.5 rounded bg-[#10B981]/20 text-[#34D399] border border-[#10B981]/30">
+                v2.0
+              </span>
+            </div>
+            <div className="text-[10.5px] leading-tight text-slate-400 truncate">
+              UripTani · Analytics Hub
+            </div>
           </div>
         </div>
         <button
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="lg:hidden p-1.5 text-[#F5F0E8]/75 hover:text-white rounded-md"
+          className="lg:hidden p-1.5 text-slate-400 hover:text-white rounded-md"
         >
           <X className="w-5 h-5" />
         </button>
       </div>
 
+      {/* Navigation */}
       <nav
-        className="flex-1 overflow-y-auto lg:overflow-hidden px-2.5 py-1.5 space-y-1"
+        className="flex-1 overflow-y-auto px-3 py-3 space-y-2.5"
         aria-label="Main navigation"
       >
         <div>
@@ -162,45 +174,45 @@ export function Sidebar({
             type="button"
             onClick={() => navigateTo('overview')}
             aria-current={activeRoute === 'overview' ? 'page' : undefined}
-            className={`w-full flex items-center gap-2 px-2.5 py-[3px] rounded-md text-[12px] leading-4 transition-colors text-left whitespace-nowrap ${
+            className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] leading-4 transition-all text-left whitespace-nowrap ${
               activeRoute === 'overview'
-                ? 'bg-[#2D6A4F] text-white font-medium'
-                : 'text-[#F5F0E8]/85 hover:bg-white/8 hover:text-white'
+                ? 'bg-[#10B981]/15 text-white font-semibold ring-1 ring-[#10B981]/40'
+                : 'text-slate-300 hover:bg-white/6 hover:text-white'
             }`}
           >
-            <span className={activeRoute === 'overview' ? 'text-[#F4A522]' : 'text-[#F5F0E8]/60'}>
+            <span className={activeRoute === 'overview' ? 'text-[#34D399]' : 'text-slate-400'}>
               <Activity className="w-3.5 h-3.5" />
             </span>
             <span className="truncate">Overview</span>
           </button>
         </div>
 
-        <div className="space-y-0.5">
-          <div className="px-2.5 text-[10px] leading-tight font-medium text-[#F5F0E8]/50">
+        <div className="space-y-1">
+          <div className="px-2.5 text-[10px] uppercase tracking-wider font-semibold text-slate-500">
             Analytics
           </div>
           <button
             type="button"
             onClick={() => navigateTo('analytics-cross-platform')}
             aria-current={activeRoute === 'analytics-cross-platform' ? 'page' : undefined}
-            className={`w-full flex items-center gap-2 px-2.5 py-[3px] rounded-md text-[12px] leading-4 transition-colors text-left whitespace-nowrap ${
+            className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] leading-4 transition-all text-left whitespace-nowrap ${
               activeRoute === 'analytics-cross-platform'
-                ? 'bg-[#2D6A4F] text-white font-medium'
-                : 'text-[#F5F0E8]/80 hover:bg-white/8 hover:text-white'
+                ? 'bg-[#10B981]/15 text-white font-semibold ring-1 ring-[#10B981]/40'
+                : 'text-slate-300 hover:bg-white/6 hover:text-white'
             }`}
           >
             <span
               className={
                 activeRoute === 'analytics-cross-platform'
-                  ? 'text-[#F4A522]'
-                  : 'text-[#F5F0E8]/60'
+                  ? 'text-[#34D399]'
+                  : 'text-slate-400'
               }
             >
               <Layers className="w-3.5 h-3.5" />
             </span>
             <span className="truncate">Cross Platform</span>
           </button>
-          <div className="grid grid-cols-3 gap-1 px-0.5">
+          <div className="grid grid-cols-3 gap-1 pt-0.5">
             {PLATFORM_SUB_ITEMS.map((item) => {
               const active = activeRoute === item.id;
               return (
@@ -209,10 +221,10 @@ export function Sidebar({
                   type="button"
                   onClick={() => navigateTo(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`px-1.5 py-[3px] rounded-md text-[11px] leading-4 transition-colors text-center truncate ${
+                  className={`px-1.5 py-1 rounded-md text-[11px] leading-4 transition-all text-center truncate ${
                     active
-                      ? 'bg-[#2D6A4F] text-white font-semibold'
-                      : 'bg-white/5 text-[#F5F0E8]/80 hover:bg-white/10 hover:text-white'
+                      ? 'bg-[#10B981] text-[#0B1120] font-bold shadow-xs'
+                      : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   {item.label}
@@ -224,7 +236,7 @@ export function Sidebar({
 
         {NAV_GROUPS.map((group) => (
           <div key={group.label} className="space-y-0.5">
-            <div className="px-2.5 text-[10px] leading-tight font-medium text-[#F5F0E8]/50">
+            <div className="px-2.5 pb-0.5 text-[10px] uppercase tracking-wider font-semibold text-slate-500">
               {group.label}
             </div>
             {group.items.map((item) => {
@@ -235,13 +247,13 @@ export function Sidebar({
                   type="button"
                   onClick={() => navigateTo(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`w-full flex items-center gap-2 px-2.5 py-[3px] rounded-md text-[12px] leading-4 transition-colors text-left whitespace-nowrap ${
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] leading-4 transition-all text-left whitespace-nowrap ${
                     active
-                      ? 'bg-[#2D6A4F] text-white font-medium'
-                      : 'text-[#F5F0E8]/80 hover:bg-white/8 hover:text-white'
+                      ? 'bg-[#10B981]/15 text-white font-semibold ring-1 ring-[#10B981]/40'
+                      : 'text-slate-300 hover:bg-white/6 hover:text-white'
                   }`}
                 >
-                  <span className={active ? 'text-[#F4A522]' : 'text-[#F5F0E8]/60'}>
+                  <span className={active ? 'text-[#34D399]' : 'text-slate-400'}>
                     {item.icon}
                   </span>
                   <span className="truncate">{item.label}</span>
@@ -251,65 +263,56 @@ export function Sidebar({
           </div>
         ))}
 
-        <div className="space-y-0.5">
-          <div className="px-2.5 text-[10px] leading-tight font-medium text-[#F5F0E8]/50">
+        <div className="space-y-1">
+          <div className="px-2.5 text-[10px] uppercase tracking-wider font-semibold text-slate-500">
             Workspace
           </div>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => navigateTo('connections-accounts')}
               aria-current={activeRoute === 'connections-accounts' ? 'page' : undefined}
-              className={`flex items-center justify-center gap-1.5 px-2 py-[3px] rounded-md text-[11.5px] leading-4 transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11.5px] leading-4 transition-all whitespace-nowrap ${
                 activeRoute === 'connections-accounts'
-                  ? 'bg-[#2D6A4F] text-white font-medium'
-                  : 'bg-white/5 text-[#F5F0E8]/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[#10B981] text-[#0B1120] font-bold'
+                  : 'bg-white/6 text-slate-200 hover:bg-white/12 hover:text-white'
               }`}
             >
-              <Link2
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activeRoute === 'connections-accounts'
-                    ? 'text-[#F4A522]'
-                    : 'text-[#F5F0E8]/60'
-                }`}
-              />
+              <Link2 className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Accounts</span>
             </button>
             <button
               type="button"
               onClick={() => navigateTo('settings')}
               aria-current={activeRoute === 'settings' ? 'page' : undefined}
-              className={`flex items-center justify-center gap-1.5 px-2 py-[3px] rounded-md text-[11.5px] leading-4 transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11.5px] leading-4 transition-all whitespace-nowrap ${
                 activeRoute === 'settings'
-                  ? 'bg-[#2D6A4F] text-white font-medium'
-                  : 'bg-white/5 text-[#F5F0E8]/80 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[#10B981] text-[#0B1120] font-bold'
+                  : 'bg-white/6 text-slate-200 hover:bg-white/12 hover:text-white'
               }`}
             >
-              <Settings
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  activeRoute === 'settings' ? 'text-[#F4A522]' : 'text-[#F5F0E8]/60'
-                }`}
-              />
+              <Settings className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Settings</span>
             </button>
           </div>
         </div>
       </nav>
 
-      <div className="p-2 border-t border-white/10 space-y-1.5 shrink-0">
-        <div className="flex items-center gap-2">
+      {/* Account Footer */}
+      <div className="p-3 border-t border-white/8 bg-[#070B14] space-y-2 shrink-0">
+        <div className="flex items-center gap-2.5">
           <img
             src={CREATOR_AVATAR_URL}
             alt="UripTani Creator"
             referrerPolicy="no-referrer"
-            className="w-7 h-7 rounded-md object-cover shrink-0 bg-[#2D6A4F]"
+            className="w-8 h-8 rounded-lg object-cover shrink-0 ring-1 ring-white/15 bg-slate-800"
           />
           <div className="min-w-0">
             <div className="text-xs leading-tight font-semibold text-white truncate">
               {authUser ? authUser.displayName || 'UripTani Owner' : 'UripTani Brebes'}
             </div>
-            <div className="text-[10.5px] leading-tight text-[#F5F0E8]/65 truncate">
-              {authUser ? authUser.email : 'Local Demo Workspace'}
+            <div className="text-[10.5px] leading-tight text-slate-400 truncate">
+              {authUser ? authUser.email : 'Local Workspace'}
             </div>
           </div>
         </div>
@@ -318,7 +321,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={onSignOut}
-            className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-[#F5F0E8]/85 border border-white/15 rounded-lg hover:bg-white/10 transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-200 border border-white/15 rounded-lg hover:bg-white/8 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -328,10 +331,10 @@ export function Sidebar({
             type="button"
             disabled={signingIn}
             onClick={onSignIn}
-            className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-[#0F2419] bg-[#F4A522] rounded-lg hover:bg-[#F4A522]/90 disabled:opacity-60 transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-semibold text-[#0B1120] bg-[#10B981] rounded-lg hover:bg-[#34D399] disabled:opacity-60 transition-colors"
           >
             <LogIn className="w-3.5 h-3.5" />
-            <span>{signingIn ? 'Signing in...' : 'Sign In to Save Cloud'}</span>
+            <span>{signingIn ? 'Signing in...' : 'Sign In Cloud Sync'}</span>
           </button>
         )}
       </div>
@@ -340,18 +343,18 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-[#0F2419]/10">
+      <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-900/10">
         <div className="sticky top-0 h-screen">{navContent}</div>
       </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-[#0F2419]/60"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <div className="relative w-72 max-w-[85vw] h-full z-10 shadow-xl">
+          <div className="relative w-72 max-w-[85vw] h-full z-10 shadow-2xl">
             {navContent}
           </div>
         </div>

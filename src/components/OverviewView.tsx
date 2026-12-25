@@ -1,4 +1,14 @@
-import { ArrowUpRight, Flame, Sparkles } from 'lucide-react';
+import {
+  Activity,
+  ArrowUpRight,
+  Award,
+  Eye,
+  Film,
+  Flame,
+  Sparkles,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import type {
   AudienceWantItem,
@@ -46,7 +56,7 @@ interface OverviewViewProps {
 }
 
 const KPI_CARD_CLASSES =
-  'group bg-white border border-[#0F2419]/10 rounded-xl p-4 space-y-1.5 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[#2D6A4F]/35 hover:bg-[#FCFBF8] hover:shadow-[0_6px_18px_-8px_rgba(15,36,25,0.14)] motion-reduce:transition-none motion-reduce:hover:translate-y-0';
+  'group bg-white border border-slate-200/80 rounded-2xl p-4 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-emerald-400/50 hover:shadow-[0_10px_24px_-12px_rgba(16,185,129,0.28)] motion-reduce:transition-none motion-reduce:hover:translate-y-0';
 
 export function OverviewView({
   dataMode,
@@ -75,186 +85,210 @@ export function OverviewView({
     <div className="space-y-6">
       {liveDiagnosticsSlot}
 
-      {/* KPI Strip — Section 19 */}
+      {/* KPI Command Strip */}
       <section aria-label="Key performance indicators">
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
           <div className={KPI_CARD_CLASSES}>
-            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419]">
-              Total Views
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500">Total Views</span>
+              <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                <Eye className="w-3.5 h-3.5" />
+              </span>
             </div>
-            <div className="text-2xl font-bold font-mono-num text-[#0F2419]">
+            <div className="text-2xl font-bold font-mono-num text-slate-900 tracking-tight">
               <AnimatedMetricNumber value={kpis.totalViews} format="compact" />
             </div>
-            <div className="text-[11px] text-[#4A5D52]">
+            <div className="text-[11px] text-slate-500">
               {dataMode === 'live'
-                ? `Live OAuth API · ${kpis.connectedPlatformCount}/3 connected`
-                : `First-party API total · ${kpis.connectedPlatformCount} platforms`}
+                ? `Live API · ${kpis.connectedPlatformCount}/3 active`
+                : `Demo snapshot · ${kpis.connectedPlatformCount} platforms`}
             </div>
           </div>
 
           <div className={KPI_CARD_CLASSES}>
-            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419]">
-              Avg Engagement Rate
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500">Avg Engagement</span>
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <TrendingUp className="w-3.5 h-3.5" />
+              </span>
             </div>
-            <div className="text-2xl font-bold font-mono-num text-[#2D6A4F]">
+            <div className="text-2xl font-bold font-mono-num text-emerald-600 tracking-tight">
               <AnimatedMetricNumber value={kpis.avgEngagementRate} format="percent" />
             </div>
-            <div className="text-[11px] text-[#4A5D52]">
-              Derived (reach/views normalized)
+            <div className="text-[11px] text-slate-500">
+              Normalized (reach / views)
             </div>
           </div>
 
           <div className={KPI_CARD_CLASSES}>
-            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419]">
-              Follower Growth
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500">Follower Growth</span>
+              <span className="w-7 h-7 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center">
+                <Users className="w-3.5 h-3.5" />
+              </span>
             </div>
-            <div className="text-2xl font-bold font-mono-num text-[#0F2419]">
+            <div className="text-2xl font-bold font-mono-num text-slate-900 tracking-tight">
               <AnimatedMetricNumber
                 value={kpis.totalFollowerGrowth}
                 format="compact"
                 prefix="+"
               />
             </div>
-            <div className="text-[11px] text-[#4A5D52]">
+            <div className="text-[11px] text-slate-500">
               {items.length === 0
-                ? 'Waiting for connected OAuth metrics'
-                : 'TikTok & YouTube attributed'}
+                ? 'Connect OAuth or CSV'
+                : 'Attributed across channels'}
             </div>
           </div>
 
           <div className={KPI_CARD_CLASSES}>
-            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419]">
-              Published Content
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500">Published Posts</span>
+              <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                <Film className="w-3.5 h-3.5" />
+              </span>
             </div>
-            <div className="text-2xl font-bold font-mono-num text-[#0F2419]">
+            <div className="text-2xl font-bold font-mono-num text-slate-900 tracking-tight">
               <AnimatedMetricNumber value={kpis.publishedCount} format="integer" />
             </div>
-            <div className="text-[11px] text-[#4A5D52]">
+            <div className="text-[11px] text-slate-500">
               {items.length === 0
-                ? 'No live posts synced yet'
-                : `${analyzedCount}/${items.length} analyzed via Gemini`}
+                ? '0 live posts synced yet'
+                : `${analyzedCount}/${items.length} analyzed`}
             </div>
           </div>
 
           <div className={KPI_CARD_CLASSES}>
-            <div className="text-xs text-[#4A5D52] transition-colors duration-200 group-hover:text-[#0F2419] flex items-center justify-between gap-2">
-              <span>Best Performing Content</span>
-              {kpis.bestContent && (
-                <ArrowUpRight className="w-3.5 h-3.5 text-[#4A5D52] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#2D6A4F]" />
-              )}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-500">Top Performer</span>
+              <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <Award className="w-3.5 h-3.5" />
+              </span>
             </div>
             {kpis.bestContent ? (
               <button
                 type="button"
                 onClick={() => onSelectContent(kpis.bestContent!)}
-                className="text-left block w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2D6A4F]/40 rounded-md"
+                className="text-left block w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 rounded-md"
               >
-                <div className="text-sm font-semibold text-[#0F2419] group-hover:text-[#2D6A4F] transition-colors duration-200 line-clamp-1">
+                <div className="text-sm font-semibold text-slate-900 group-hover:text-emerald-600 transition-colors line-clamp-1">
                   {kpis.bestContent.title}
                 </div>
-                <div className="text-xs font-mono-num text-[#8B5E3C] mt-1">
-                  <AnimatedMetricNumber
-                    value={kpis.bestContent.views ?? 0}
-                    format="compact"
-                  />{' '}
-                  views · {platformLabel(kpis.bestContent.platform)}
+                <div className="text-xs font-mono-num text-slate-500 mt-1 flex items-center justify-between gap-1">
+                  <span>
+                    <AnimatedMetricNumber
+                      value={kpis.bestContent.views ?? 0}
+                      format="compact"
+                    />{' '}
+                    views · {platformLabel(kpis.bestContent.platform)}
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </div>
               </button>
             ) : (
-              <div className="text-sm text-[#4A5D52]">No published posts</div>
+              <div className="text-sm text-slate-400">No published posts</div>
             )}
           </div>
         </div>
       </section>
 
-      {/* Prominent AI Executive Insight — Section 19 & 22 */}
+      {/* Modern Obsidian Command Banner */}
       <section
-        aria-label="AI period insight"
-        className="bg-[#0F2419] text-[#F5F0E8] rounded-xl p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+        aria-label="Period summary insight"
+        className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#0D2B28] text-white p-6 shadow-md"
       >
-        <div className="lg:col-span-8 space-y-3">
-          <div className="flex items-center gap-2 text-xs text-[#F4A522] font-medium">
-            <Flame className="w-4 h-4" />
-            <span>This Period · AI Interpretation</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#F5F0E8]/70">
-              {items.length > 0
-                ? `Based on ${items.length} synced videos`
-                : 'Live mode · 0 videos synced yet'}
-            </span>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-[#10B981]/20 blur-3xl"
+        />
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-8 space-y-3">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30">
+              <Flame className="w-3.5 h-3.5" />
+              <span>
+                {dataMode === 'live' ? 'Live Analytics Pulse' : 'Executive Pulse (Demo)'}
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="text-slate-200 font-mono-num">
+                {items.length} posts indexed
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-bold font-display text-white leading-snug tracking-tight">
+              {topPillar
+                ? `${topPillar.pillar} content leads with ${topPillar.shareOfViewsPct}% of total views — powered by ${contentDna.hook} hooks.`
+                : 'Connect your social accounts or import Studio CSV to unlock live cross-platform analytics.'}
+            </h2>
+            <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
+              {items.length === 0 ? (
+                'Data Demo is isolated from Data Live. Connect YouTube, Instagram, or TikTok above, or upload your official Studio CSV export in Accounts to populate real metrics immediately.'
+              ) : questionHook && statementHook ? (
+                <>
+                  Question hooks averaged{' '}
+                  <span className="font-mono-num font-semibold text-[#34D399]">
+                    {formatCompactNumber(questionHook.avgViews)}
+                  </span>{' '}
+                  views &amp;{' '}
+                  <span className="font-mono-num font-semibold text-[#34D399]">
+                    {questionHook.avgRetention ?? 'N/A'}%
+                  </span>{' '}
+                  retention ({questionHook.sampleSize} posts), outperforming statement hooks at{' '}
+                  <span className="font-mono-num text-white">
+                    {formatCompactNumber(statementHook.avgViews)}
+                  </span>{' '}
+                  views.
+                </>
+              ) : (
+                `Top-performing pattern favors ${contentDna.duration} ${contentDna.format} videos around ${contentDna.bestTopic}.`
+              )}
+            </p>
           </div>
-          <h2 className="text-xl font-bold font-display text-white leading-snug">
-            {topPillar
-              ? `${topPillar.pillar} educational content drove ${topPillar.shareOfViewsPct}% of UripTani views, led by ${contentDna.hook} hooks.`
-              : 'No live content synced yet — connect at least one platform to generate real insights.'}
-          </h2>
-          <p className="text-sm text-[#F5F0E8]/85 leading-relaxed">
-            {items.length === 0 ? (
-              'Demo data is strictly separated from Data Live. Connect TikTok, Instagram, or YouTube above once server OAuth credentials are configured, or switch to the Data Demo tab to inspect preloaded @urip.tani analytics.'
-            ) : questionHook && statementHook ? (
-              <>
-                Question-based hooks averaged{' '}
-                <span className="font-mono-num text-[#F4A522]">
-                  {formatCompactNumber(questionHook.avgViews)}
-                </span>{' '}
-                views and{' '}
-                <span className="font-mono-num text-[#F4A522]">
-                  {questionHook.avgRetention ?? 'N/A'}%
-                </span>{' '}
-                retention ({questionHook.sampleSize} videos), outperforming statement hooks at{' '}
-                <span className="font-mono-num">
-                  {formatCompactNumber(statementHook.avgViews)}
-                </span>{' '}
-                views ({statementHook.sampleSize} videos).
-              </>
-            ) : (
-              `Top-performing Content DNA favors ${contentDna.duration} ${contentDna.format} videos around ${contentDna.bestTopic}.`
-            )}
-          </p>
-        </div>
 
-        <div className="lg:col-span-4 flex flex-col gap-3 lg:items-end">
-          <div className="text-xs text-[#F5F0E8]/80 lg:text-right">
-            {items.length === 0
-              ? 'Recommended next step: Run Live Health Check or connect OAuth in Social Accounts.'
-              : `Recommended next step: Increase practical poultry feed & startup-cost shorts at ${contentDna.duration}.`}
-          </div>
-          <div className="flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              onClick={() => onNavigate('ai-strategy')}
-              className="px-4 py-2 bg-[#F4A522] text-[#0F2419] text-xs font-semibold rounded-lg hover:bg-[#F4A522]/90 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Open Strategy Generator</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('ai-analyst')}
-              className="px-4 py-2 border border-white/20 text-white text-xs font-medium rounded-lg hover:bg-white/10 transition-colors whitespace-nowrap"
-            >
-              Ask AI Analyst
-            </button>
+          <div className="lg:col-span-4 flex flex-col gap-3 lg:items-end">
+            <div className="text-xs text-slate-300 lg:text-right flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5 text-[#34D399]" />
+              <span>
+                {items.length === 0
+                  ? 'Next step: Connect OAuth or Import CSV'
+                  : `Sweet spot format: ${contentDna.duration}`}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() => onNavigate('connections-accounts')}
+                className="px-4 py-2 bg-[#10B981] text-[#0B1120] text-xs font-bold rounded-xl hover:bg-[#34D399] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Manage Accounts &amp; CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('analytics-cross-platform')}
+                className="px-4 py-2 border border-white/20 bg-white/5 text-white text-xs font-medium rounded-xl hover:bg-white/10 transition-colors whitespace-nowrap"
+              >
+                Cross-Platform
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Main Analytics Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <div className="xl:col-span-7 bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
+        <div className="xl:col-span-7 studio-card p-5 space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h3 className="text-base font-bold font-display text-[#0F2419]">
+              <h3 className="text-base font-bold font-display text-slate-900">
                 Performance Trend
               </h3>
-              <p className="text-xs text-[#4A5D52]">
+              <p className="text-xs text-slate-500">
                 Daily views by publish date across connected channels
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('analytics-cross-platform')}
-              className="text-xs font-medium text-[#2D6A4F] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 inline-flex items-center gap-1 whitespace-nowrap"
             >
               <span>Cross-platform detail</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -263,13 +297,13 @@ export function OverviewView({
           <ViewsTrendChart data={trendSeries} />
         </div>
 
-        <div className="xl:col-span-5 bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
+        <div className="xl:col-span-5 studio-card p-5 space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <h3 className="text-base font-bold font-display text-[#0F2419]">
+              <h3 className="text-base font-bold font-display text-slate-900">
                 Platform Comparison
               </h3>
-              <p className="text-xs text-[#4A5D52]">
+              <p className="text-xs text-slate-500">
                 Normalized with explicit ER basis per platform API
               </p>
             </div>
@@ -278,42 +312,42 @@ export function OverviewView({
         </div>
       </div>
 
-      {/* Bottom Grid: Content Pillars, Top Content, Audience Topics */}
+      {/* Bottom Grid: Content Pillars, Top Content, Audience Wants */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-4 bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
+        <div className="lg:col-span-4 studio-card p-5 space-y-4">
           <div>
-            <h3 className="text-base font-bold font-display text-[#0F2419]">
+            <h3 className="text-base font-bold font-display text-slate-900">
               Content Pillars
             </h3>
-            <p className="text-xs text-[#4A5D52]">
-              Share of views &amp; engagement by UripTani pillar
+            <p className="text-xs text-slate-500">
+              Share of views &amp; engagement by pillar
             </p>
           </div>
           <ContentPillarChart pillars={pillarBreakdown} />
         </div>
 
-        <div className="lg:col-span-5 bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
+        <div className="lg:col-span-5 studio-card p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-bold font-display text-[#0F2419]">
+              <h3 className="text-base font-bold font-display text-slate-900">
                 Top Content
               </h3>
-              <p className="text-xs text-[#4A5D52]">
-                Click any video for full AI diagnostics
+              <p className="text-xs text-slate-500">
+                Click any post for detailed metrics
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('content-top')}
-              className="text-xs font-medium text-[#2D6A4F] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 whitespace-nowrap"
             >
               View all
             </button>
           </div>
 
-          <div className="divide-y divide-[#0F2419]/8">
+          <div className="divide-y divide-slate-100">
             {topRanked.length === 0 ? (
-              <div className="py-6 text-xs text-[#4A5D52]">
+              <div className="py-6 text-xs text-slate-500">
                 No synced posts yet. Connect a live account above or switch to Data Demo to inspect sample posts.
               </div>
             ) : (
@@ -322,31 +356,31 @@ export function OverviewView({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectContent(item)}
-                  className="w-full py-2.5 flex items-center gap-3 text-left hover:bg-[#FAF7F2] rounded-lg px-1.5 -mx-1.5 transition-colors"
+                  className="w-full py-2.5 flex items-center gap-3 text-left hover:bg-slate-50 rounded-xl px-2 -mx-2 transition-colors"
                 >
-                  <span className="w-5 text-xs font-mono-num font-semibold text-[#8B5E3C] shrink-0">
-                    #{idx + 1}
+                  <span className="w-6 h-6 rounded-md bg-slate-100 text-[11px] font-mono-num font-bold text-slate-700 flex items-center justify-center shrink-0">
+                    {idx + 1}
                   </span>
                   <img
                     src={item.thumbnailUrl}
                     alt={item.title}
                     referrerPolicy="no-referrer"
-                    className="w-14 h-10 object-cover rounded-md shrink-0 bg-[#F5F0E8]"
+                    className="w-14 h-10 object-cover rounded-lg shrink-0 bg-slate-100 ring-1 ring-slate-200/70"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-[#0F2419] truncate">
+                    <div className="text-sm font-semibold text-slate-900 truncate">
                       {item.title}
                     </div>
-                    <div className="text-[11px] text-[#4A5D52] truncate">
+                    <div className="text-[11px] text-slate-500 truncate">
                       {platformLabel(item.platform)} · {item.analysis?.hookType ?? 'Unanalyzed'} ·{' '}
                       {formatShortDate(item.publishedAt)}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-xs font-mono-num font-semibold text-[#0F2419]">
+                    <div className="text-xs font-mono-num font-bold text-slate-900">
                       {formatCompactNumber(item.views)}
                     </div>
-                    <div className="text-[11px] font-mono-num text-[#2D6A4F]">
+                    <div className="text-[11px] font-mono-num font-medium text-emerald-600">
                       {item.engagementRate !== null ? `${item.engagementRate}% ER` : 'N/A'}
                     </div>
                   </div>
@@ -356,43 +390,49 @@ export function OverviewView({
           </div>
         </div>
 
-        <div className="lg:col-span-3 bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
+        <div className="lg:col-span-3 studio-card p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold font-display text-[#0F2419]">
+              <h3 className="text-base font-bold font-display text-slate-900">
                 Audience Wants
               </h3>
-              <p className="text-xs text-[#4A5D52]">
+              <p className="text-xs text-slate-500">
                 Recurring comment questions
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('audience-questions')}
-              className="text-xs font-medium text-[#2D6A4F] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 whitespace-nowrap"
             >
               Details
             </button>
           </div>
 
-          <div className="divide-y divide-[#0F2419]/8">
+          <div className="space-y-3">
             {audienceWants.length === 0 ? (
-              <div className="py-6 text-xs text-[#4A5D52]">
+              <div className="py-6 text-xs text-slate-500">
                 No audience comment questions synced yet.
               </div>
             ) : (
               audienceWants.map((want) => (
-                <div key={want.rank} className="py-2.5 space-y-1">
+                <div key={want.rank} className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#0F2419]">
+                    <span className="font-semibold text-slate-900 truncate">
                       {want.rank}. {want.topic}
                     </span>
-                    <span className="font-mono-num text-[#2D6A4F] font-semibold">
+                    <span className="font-mono-num text-emerald-600 font-bold shrink-0">
                       {want.sharePct}%
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#4A5D52] line-clamp-2">
-                    "{want.exampleQuestion}"
+                  <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-[#0EA5E9]"
+                      style={{ width: `${Math.min(100, Math.max(8, want.sharePct * 2.5))}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-500 line-clamp-2">
+                    &ldquo;{want.exampleQuestion}&rdquo;
                   </p>
                 </div>
               ))

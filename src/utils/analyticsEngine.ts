@@ -112,6 +112,11 @@ export function filterAndSortContent(
   const dir = options.sortDir === 'asc' ? 1 : -1;
 
   return [...result].sort((a, b) => {
+    if (sortField === 'publishedAt') {
+      const tA = new Date(a.publishedAt).getTime() || 0;
+      const tB = new Date(b.publishedAt).getTime() || 0;
+      return (tA - tB) * dir;
+    }
     const valA = a[sortField] ?? -Infinity;
     const valB = b[sortField] ?? -Infinity;
     return (Number(valA) - Number(valB)) * dir;

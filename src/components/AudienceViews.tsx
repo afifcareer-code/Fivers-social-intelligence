@@ -1,8 +1,10 @@
+import { Search } from 'lucide-react';
 import { useState } from 'react';
 import type {
   AudienceComment,
   AudienceWantItem,
   CommentThemeCluster,
+  ContentItem,
   Platform,
 } from '../types/uripTani';
 import { formatShortDate, platformLabel } from '../utils/formatters';
@@ -18,6 +20,12 @@ const INTENT_LABELS: Record<string, { id: string; en: string }> = {
   product_interest: { id: 'Minat Produk', en: 'Product Interest' },
 };
 
+const URGENCY_LABELS: Record<string, { id: string; en: string }> = {
+  High: { id: 'Tinggi', en: 'High' },
+  Medium: { id: 'Sedang', en: 'Medium' },
+  Low: { id: 'Rendah', en: 'Low' },
+};
+
 const PLATFORM_DOTS: Record<Platform, string> = {
   tiktok: 'bg-cyan-500',
   instagram: 'bg-pink-500',
@@ -27,17 +35,29 @@ const PLATFORM_DOTS: Record<Platform, string> = {
 
 export function CommentsFeedView({
   comments,
+  items = [],
+  onSelectContent,
   lang = 'id',
 }: {
   comments: AudienceComment[];
+  items?: ContentItem[];
+  onSelectContent?: (item: ContentItem) => void;
   lang?: Lang;
 }) {
   const [platformFilter, setPlatformFilter] = useState<Platform | 'all'>('all');
   const [intentFilter, setIntentFilter] = useState<string>('all');
+  const [query, setQuery] = useState('');
+
+  const itemMap = new Map(items.map((i) => [i.id, i]));
 
   const filtered = comments.filter((c) => {
     if (platformFilter !== 'all' && c.platform !== platformFilter) return false;
     if (intentFilter !== 'all' && c.intent !== intentFilter) return false;
+    if (query.trim()) {
+      const q = query.trim().toLowerCase();
+      const hay = `${c.body} ${c.authorHandle} ${c.contentTitle} ${c.theme}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
 
@@ -57,7 +77,19 @@ export function CommentsFeedView({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={lang === 'id' ? 'Cari komentar...' : 'Search comments...'}
+              aria-label={lang === 'id' ? 'Cari komentar' : 'Search comments'}
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-emerald-500 focus:bg-white"
+            />
+          </div>
+
           <select
             aria-label={lang === 'id' ? 'Filter platform' : 'Filter by platform'}
             value={platformFilter}
@@ -95,32 +127,49 @@ export function CommentsFeedView({
               : 'No comments available for the current filter. YouTube, Instagram, and Threads sync comments automatically once connected.'}
           </div>
         ) : (
-          filtered.map((comment) => (
-            <div key={comment.id} className="p-4 sm:p-5 space-y-1.5 hover:bg-slate-50/60 transition-colors">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
-                  <span className={`w-2 h-2 rounded-full ${PLATFORM_DOTS[comment.platform]}`} />
-                  <span>{comment.authorHandle}</span>
-                  <span className="text-slate-300">·</span>
-                  <span className="text-slate-600">{platformLabel(comment.platform)}</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    {comment.theme}
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    {INTENT_LABELS[comment.intent]?.[lang] ?? comment.intent}
-                  </span>
+          filtered.map((comment) => {
+            const linkedPost = itemMap.get(comment.contentId);
+            return (
+              <div
+                key={comment.id}
+                className="p-4 sm:p-5 space-y-1.5 hover:bg-slate-50/60 transition-colors"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
+                    <span className={`w-2 h-2 rounded-full ${PLATFORM_DOTS[comment.platform]}`} />
+                    <span>{comment.authorHandle}</span>
+                    <span className="text-slate-300">·</span>
+                    <span className="text-slate-600">{platformLabel(comment.platform)}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {comment.theme}
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      {INTENT_LABELS[comment.intent]?.[lang] ?? comment.intent}
+                    </span>
+                  </div>
+                  <div className="font-mono-num text-[11px]">
+                    {comment.likeCount} {lang === 'id' ? 'suka' : 'likes'} ·{' '}
+                    {formatShortDate(comment.publishedAt)}
+                  </div>
                 </div>
-                <div className="font-mono-num text-[11px]">
-                  {comment.likeCount} {lang === 'id' ? 'suka' : 'likes'} ·{' '}
-                  {formatShortDate(comment.publishedAt)}
+                <p className="text-sm text-slate-900 leading-relaxed">{comment.body}</p>
+                <div className="text-[11px] text-slate-400">
+                  {lang === 'id' ? 'Pada konten:' : 'On:'}{' '}
+                  {linkedPost && onSelectContent ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectContent(linkedPost)}
+                      className="text-emerald-700 hover:underline font-medium"
+                    >
+                      {comment.contentTitle}
+                    </button>
+                  ) : (
+                    <span>{comment.contentTitle}</span>
+                  )}
                 </div>
               </div>
-              <p className="text-sm text-slate-900 leading-relaxed">{comment.body}</p>
-              <div className="text-[11px] text-slate-400">
-                {lang === 'id' ? 'Pada konten:' : 'On:'} {comment.contentTitle}
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </section>
     </div>
@@ -259,7 +308,8 @@ export function AudienceQuestionsView({
                     {item.topic}
                   </h3>
                   <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                    {lang === 'id' ? 'Prioritas:' : 'Priority:'} {item.urgency}
+                    {lang === 'id' ? 'Prioritas:' : 'Priority:'}{' '}
+                    {URGENCY_LABELS[item.urgency]?.[lang] ?? item.urgency}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500">

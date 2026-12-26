@@ -1,4 +1,4 @@
-import { Activity, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import Link from 'next/link';
 
 interface LoginScreenProps {
@@ -10,12 +10,14 @@ export function LoginScreen({ message }: LoginScreenProps) {
     <main className="min-h-screen bg-[#F3F5F8] text-[#0F172A] flex items-center justify-center p-5">
       <div className="studio-card w-full max-w-sm p-7 space-y-6">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-400 flex items-center justify-center shrink-0">
-            <Activity className="w-4.5 h-4.5 text-[#090E1A] stroke-[2.75]" />
-          </div>
+          <img
+            src="/favicon.png"
+            alt="Fivers Social Media Analytics"
+            className="w-9 h-9 rounded-xl shrink-0 object-cover shadow-xs"
+          />
           <div>
             <span className="font-bold font-display text-slate-900 block leading-tight">
-              Fivers Social Intelligence
+              Fivers Social Media Analytics
             </span>
             <span className="text-[11px] text-slate-500">
               Creator Analytics · 5 Platforms

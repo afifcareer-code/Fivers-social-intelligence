@@ -1,4 +1,4 @@
-# Fivers Social Intelligence (UripTani)
+# Fivers Social Media Analytics
 
 Cross-platform social media analytics and content intelligence workspace across **TikTok**, **Instagram**, **Threads**, and **YouTube** with dual isolated modes (**Data Demo** and **Data Live**).
 

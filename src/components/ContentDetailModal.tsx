@@ -1,6 +1,11 @@
-import { ExternalLink, RefreshCw, X } from 'lucide-react';
+import { ExternalLink, Flame, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import type { AudienceComment, ContentItem } from '../types/uripTani';
+import {
+  computeMedianViews,
+  formatWibDateTime,
+  getOutlierMultiplier,
+} from '../utils/algorithmSignals';
 import {
   formatCompactNumber,
   formatDuration,
@@ -14,6 +19,7 @@ import type { Lang } from '../utils/i18n';
 interface ContentDetailModalProps {
   lang?: Lang;
   item: ContentItem | null;
+  allItems?: ContentItem[];
   comments: AudienceComment[];
   onClose: () => void;
   onUpdateAnalysis: (itemId: string, patch: Partial<ContentItem>) => void;
@@ -35,6 +41,7 @@ function formatWatchTime(seconds: number | null | undefined, lang: Lang): string
 export function ContentDetailModal({
   lang = 'id',
   item,
+  allItems = [],
   comments,
   onClose,
   onUpdateAnalysis,
@@ -284,22 +291,77 @@ export function ContentDetailModal({
               />
             </div>
             <div className="md:col-span-7 space-y-3">
-              <div className="text-xs text-slate-500">
-                {isId ? 'Durasi' : 'Duration'}{' '}
-                <span className="font-mono-num font-semibold text-slate-900">
-                  {formatDuration(item.duration)}
-                </span>
-                <span aria-hidden="true"> · </span>
-                {isId ? 'Pengikut baru' : 'Follower delta'}{' '}
-                <span className="font-mono-num font-semibold text-emerald-600">
-                  {item.followerChange !== null
-                    ? `${item.followerChange >= 0 ? '+' : ''}${item.followerChange}`
-                    : 'N/A'}
-                </span>
-              </div>
+              {(() => {
+                const samePlatform = allItems.filter((i) => i.platform === item.platform);
+                const median = computeMedianViews(samePlatform);
+                const mult = getOutlierMultiplier(item.views, median, samePlatform.length);
+                const views = item.views ?? 0;
+                const shareRate =
+                  item.shares !== null && views > 0
+                    ? `${((item.shares / views) * 100).toFixed(2)}%`
+                    : 'N/A';
+                const commentRate =
+                  views > 0 ? `${(((item.comments ?? 0) / views) * 100).toFixed(2)}%` : 'N/A';
+                const saveRate =
+                  item.saves !== null && views > 0
+                    ? `${((item.saves / views) * 100).toFixed(2)}%`
+                    : 'N/A';
+
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
+                        {formatWibDateTime(item.publishedAt, lang)}
+                      </span>
+                      {mult !== null && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold border ${
+                            mult >= 1.5
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : mult <= 0.65
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {mult >= 1.5 && <Flame className="w-3 h-3" />}
+                          <span>
+                            {mult}× {isId ? 'median akun' : 'account median'}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-xs text-slate-500">
+                      {isId ? 'Durasi' : 'Duration'}{' '}
+                      <span className="font-mono-num font-semibold text-slate-900">
+                        {formatDuration(item.duration)}
+                      </span>
+                      <span aria-hidden="true"> · </span>
+                      {isId ? 'Rasio Bagikan' : 'Share rate'}{' '}
+                      <span className="font-mono-num font-semibold text-slate-900">{shareRate}</span>
+                      <span aria-hidden="true"> · </span>
+                      {isId ? 'Komentar' : 'Comment'}{' '}
+                      <span className="font-mono-num font-semibold text-slate-900">{commentRate}</span>
+                      <span aria-hidden="true"> · </span>
+                      {isId ? 'Simpan' : 'Save'}{' '}
+                      <span className="font-mono-num font-semibold text-slate-900">{saveRate}</span>
+                    </div>
+                  </>
+                );
+              })()}
+
               <p className="text-sm text-slate-800 leading-relaxed">{item.caption}</p>
               {item.hashtags.length > 0 && (
-                <div className="text-xs text-slate-500">{item.hashtags.join(' ')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {item.hashtags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200/70 text-[11px] font-medium text-slate-700"
+                    >
+                      {tag.startsWith('#') ? tag : `#${tag}`}
+                    </span>
+                  ))}
+                </div>
               )}
 
               {AI_ENABLED && (

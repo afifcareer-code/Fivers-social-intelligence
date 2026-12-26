@@ -1017,14 +1017,19 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
             { id: 'audience-topics', label: t.subTabs.audienceTopics },
             { id: 'audience-questions', label: t.subTabs.audienceQuestions },
           ]
-        : AI_ENABLED && activeRoute.startsWith('ai-')
+        : activeRoute === 'connections-accounts' || activeRoute === 'settings'
           ? [
-              { id: 'ai-analyst', label: t.subTabs.aiAnalyst },
-              { id: 'ai-insights', label: t.subTabs.aiInsights },
-              { id: 'ai-gaps', label: t.subTabs.aiGaps },
-              { id: 'ai-strategy', label: t.subTabs.aiStrategy },
+              { id: 'connections-accounts', label: t.subTabs.settingsAccounts },
+              { id: 'settings', label: t.subTabs.settingsGeneral },
             ]
-          : [];
+          : AI_ENABLED && activeRoute.startsWith('ai-')
+            ? [
+                { id: 'ai-analyst', label: t.subTabs.aiAnalyst },
+                { id: 'ai-insights', label: t.subTabs.aiInsights },
+                { id: 'ai-gaps', label: t.subTabs.aiGaps },
+                { id: 'ai-strategy', label: t.subTabs.aiStrategy },
+              ]
+            : [];
 
   return (
     <div className="min-h-screen flex bg-[#F3F5F8] text-[#0F172A] overflow-x-clip">

@@ -2,19 +2,19 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
-  ChevronDown,
   Clock,
   Link2,
   LogIn,
   RefreshCw,
   XCircle,
 } from 'lucide-react';
-import type { LiveDiagnosticsReport, Platform } from '../types/uripTani';
-import { platformLabel } from '../utils/formatters';
+import type { LiveDiagnosticsReport, Platform, SocialAccount } from '../types/uripTani';
+import { formatCompactNumber, platformLabel } from '../utils/formatters';
 import { COPY, type Lang } from '../utils/i18n';
 
 interface LiveDiagnosticsPanelProps {
   lang?: Lang;
+  accounts?: SocialAccount[];
   diagnostics: LiveDiagnosticsReport | null;
   checkingHealth: boolean;
   syncingPlatform?: Platform | null;
@@ -42,6 +42,7 @@ const PLATFORM_DOTS: Record<Platform, string> = {
 
 export function LiveDiagnosticsPanel({
   lang = 'id',
+  accounts = [],
   diagnostics,
   checkingHealth,
   syncingPlatform = null,
@@ -58,6 +59,7 @@ export function LiveDiagnosticsPanel({
   onDisconnectPlatform,
 }: LiveDiagnosticsPanelProps) {
   const t = COPY[lang];
+  const isId = lang === 'id';
   const connectedCount =
     diagnostics?.platforms.filter((p) => p.oauthConnected).length ?? 0;
 
@@ -131,6 +133,7 @@ export function LiveDiagnosticsPanel({
           const isReady = p.state === 'ready_synced' || p.state === 'connected_pending_sync';
           const isError = p.state === 'sync_error' || p.state === 'token_expired';
           const isSyncingThis = syncingPlatform === p.platform;
+          const acc = accounts.find((a) => a.platform === p.platform);
 
           const statusLabel =
             p.state === 'ready_synced' || p.state === 'connected_pending_sync'
@@ -148,16 +151,14 @@ export function LiveDiagnosticsPanel({
               key={p.platform}
               className="border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between gap-3 bg-slate-50/50"
             >
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                      <span className={`w-2 h-2 rounded-full ${PLATFORM_DOTS[p.platform]}`} />
-                      <span>{platformLabel(p.platform)}</span>
-                    </div>
-                    <div className="text-xs text-slate-500 truncate mt-0.5">
-                      {p.connectedHandle ?? p.expectedHandle}
-                    </div>
+              <div className="space-y-2.5">
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                    <span className={`w-2 h-2 rounded-full ${PLATFORM_DOTS[p.platform]}`} />
+                    <span>{platformLabel(p.platform)}</span>
+                  </div>
+                  <div className="text-xs text-slate-500 truncate mt-0.5">
+                    {p.connectedHandle ?? (isId ? 'Belum tersambung' : 'Not linked yet')}
                   </div>
                 </div>
 
@@ -180,29 +181,22 @@ export function LiveDiagnosticsPanel({
                   <span>{statusLabel}</span>
                 </div>
 
+                {p.oauthConnected && acc && (
+                  <div className="pt-1 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">
+                      {isId ? 'Pengikut' : 'Followers'}
+                    </span>
+                    <span className="font-mono-num font-bold text-slate-900">
+                      {formatCompactNumber(acc.followers)}
+                    </span>
+                  </div>
+                )}
+
                 {p.lastError && (
                   <p className="text-[11px] text-red-700 bg-red-50 border border-red-100 rounded-lg p-2 leading-snug">
                     {p.lastError}
                   </p>
                 )}
-
-                {/* Collapsible Developer Technical Details */}
-                <details className="group pt-1">
-                  <summary className="text-[10.5px] text-slate-400 hover:text-slate-600 cursor-pointer inline-flex items-center gap-1 list-none">
-                    <ChevronDown className="w-3 h-3 transition-transform group-open:rotate-180" />
-                    <span>{lang === 'id' ? 'Info teknis' : 'Tech info'}</span>
-                  </summary>
-                  <div className="mt-2 p-2 rounded-lg bg-white border border-slate-200 text-[10px] text-slate-500 space-y-1 break-all">
-                    <div>
-                      <span className="font-semibold text-slate-700">Server:</span>{' '}
-                      {p.envConfigured ? 'Ready' : `Missing ${p.missingEnvVars.join(', ')}`}
-                    </div>
-                    <div>
-                      <span className="font-semibold text-slate-700">Callback:</span>{' '}
-                      <span className="font-mono-num">{p.callbackUrl}</span>
-                    </div>
-                  </div>
-                </details>
               </div>
 
               {p.oauthConnected ? (
@@ -238,7 +232,7 @@ export function LiveDiagnosticsPanel({
                       className="w-full px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-[#090E1A] text-white hover:bg-emerald-500 hover:text-[#090E1A] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <LogIn className="w-3 h-3" />
-                      <span>{lang === 'id' ? 'Masuk Google' : 'Google Login'}</span>
+                      <span>{isId ? 'Masuk Google' : 'Google Login'}</span>
                     </button>
                   )}
                   <button
@@ -273,7 +267,9 @@ export function LiveDiagnosticsPanel({
               <span className="w-2 h-2 rounded-full bg-blue-500" />
               <span>Facebook</span>
             </div>
-            <div className="text-xs text-slate-500">Halaman Facebook</div>
+            <div className="text-xs text-slate-500">
+              {isId ? 'Halaman Facebook' : 'Facebook Page'}
+            </div>
             <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
               <span>{t.status.comingSoon}</span>
             </div>

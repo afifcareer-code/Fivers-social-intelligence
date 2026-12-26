@@ -3,7 +3,6 @@ import {
   BarChart3,
   Film,
   Home,
-  Link2,
   LogOut,
   MessageSquareHeart,
   Settings,
@@ -39,13 +38,12 @@ export type NavRoute =
 
 export const ROUTE_TITLES: Record<NavRoute, { section: string; title: string }> = COPY.id.titles;
 
-function getSectionKey(route: NavRoute): 'home' | 'channels' | 'content' | 'audience' | 'ai' | 'accounts' | 'settings' {
+function getSectionKey(route: NavRoute): 'home' | 'channels' | 'content' | 'audience' | 'ai' | 'settings' {
   if (route === 'overview') return 'home';
   if (route.startsWith('analytics-')) return 'channels';
   if (route.startsWith('content-')) return 'content';
   if (route.startsWith('audience-')) return 'audience';
   if (route.startsWith('ai-')) return 'ai';
-  if (route === 'connections-accounts') return 'accounts';
   return 'settings';
 }
 
@@ -102,20 +100,14 @@ export function Sidebar({
   ];
 
   const workspaceItems: Array<{
-    key: 'accounts' | 'settings';
+    key: 'settings';
     route: NavRoute;
     label: string;
     icon: ReactNode;
   }> = [
     {
-      key: 'accounts',
-      route: 'connections-accounts',
-      label: t.nav.accounts,
-      icon: <Link2 className="w-4 h-4" />,
-    },
-    {
       key: 'settings',
-      route: 'settings',
+      route: 'connections-accounts',
       label: t.nav.settings,
       icon: <Settings className="w-4 h-4" />,
     },

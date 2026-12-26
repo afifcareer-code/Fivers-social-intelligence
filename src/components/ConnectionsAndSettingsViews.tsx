@@ -1,14 +1,13 @@
 import {
   CheckCircle2,
+  ChevronDown,
   Clock,
   Download,
   ExternalLink,
   FileSpreadsheet,
   Globe,
-  Link2,
   RefreshCw,
   ShieldCheck,
-  Unplug,
   Upload,
   UserCircle2,
 } from 'lucide-react';
@@ -20,7 +19,7 @@ import type {
   SocialAccount,
   SyncLogEntry,
 } from '../types/uripTani';
-import { formatCompactNumber, platformLabel } from '../utils/formatters';
+import { platformLabel } from '../utils/formatters';
 import type { Lang } from '../utils/i18n';
 import { buildSampleStudioCsvTemplate } from '../utils/studioCsvImporter';
 import { ApiConnectionGuide } from './ApiConnectionGuide';
@@ -142,8 +141,10 @@ export function SocialAccountsView({
 
   return (
     <div className="space-y-6">
+      {/* Unified 5-Platform Connection Panel */}
       <LiveDiagnosticsPanel
         lang={lang}
+        accounts={accounts}
         diagnostics={diagnostics}
         checkingHealth={checkingHealth}
         syncingPlatform={syncingPlatform}
@@ -160,182 +161,7 @@ export function SocialAccountsView({
         onDisconnectPlatform={onDisconnectPlatform}
       />
 
-      {/* OAuth Connection Header */}
-      <section className="studio-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-bold font-display text-slate-900">
-              {isId ? 'Akun Sosial Media Terhubung' : 'Connected Social Accounts'}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {isId
-                ? 'Menampilkan status akun resmi yang terhubung melalui API/OAuth.'
-                : 'Showing official accounts connected via platform API/OAuth.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={syncing}
-            onClick={onSyncNow}
-            className="px-4 py-2 bg-emerald-600 text-white text-xs font-semibold rounded-xl hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            <span>
-              {syncing
-                ? isId
-                  ? 'Menyinkronkan...'
-                  : 'Syncing All Platforms...'
-                : isId
-                  ? 'Sinkronkan Semua Akun'
-                  : 'Sync All Platforms'}
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {/* Account Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {accounts.map((acc) => {
-          const isConnected = acc.status === 'connected';
-          const diag = diagnostics?.platforms.find((d) => d.platform === acc.platform);
-          const hasOAuth = Boolean(diag?.oauthConnected);
-          const isSyncingThis = syncingPlatform === acc.platform;
-
-          return (
-            <article
-              key={acc.id}
-              className="studio-card p-5 flex flex-col justify-between space-y-4"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs text-slate-500">
-                      {platformLabel(acc.platform)}
-                    </div>
-                    <h3 className="text-base font-bold font-display text-slate-900 truncate">
-                      {acc.handle}
-                    </h3>
-                  </div>
-                  <div
-                    className={`text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 ${
-                      isConnected ? 'text-emerald-600' : 'text-slate-400'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>
-                      {isConnected
-                        ? isId
-                          ? 'Aktif'
-                          : 'Active'
-                        : isId
-                          ? 'Belum Terhubung'
-                          : 'Disconnected'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs border-y border-slate-100 py-2.5">
-                  <div>
-                    <span className="text-slate-500 block">
-                      {isId ? 'Pengikut' : 'Followers'}
-                    </span>
-                    <span className="font-mono-num font-bold text-slate-900">
-                      {!isConnected ? 'N/A' : formatCompactNumber(acc.followers)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">
-                      {isId ? 'Sumber Data' : 'Data Source'}
-                    </span>
-                    <span className="font-medium text-slate-900">
-                      {hasOAuth
-                        ? 'OAuth API'
-                        : isConnected
-                          ? 'Studio CSV'
-                          : isId
-                            ? 'Belum Ada'
-                            : 'Not Connected'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1 text-[11px] text-slate-500">
-                  <div>
-                    {isId ? 'Sinkron terakhir:' : 'Last sync:'} {acc.lastSyncAt}
-                  </div>
-                  <div>
-                    {isId ? 'Sinkron berikutnya:' : 'Next sync:'} {acc.nextSyncAt}
-                  </div>
-                </div>
-
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  {acc.apiCapabilities.notes}
-                </p>
-              </div>
-
-              {hasOAuth ? (
-                <div className="grid grid-cols-2 gap-2">
-                  {onSyncPlatform && (
-                    <button
-                      type="button"
-                      disabled={isSyncingThis || syncing}
-                      onClick={() => onSyncPlatform(acc.platform)}
-                      className="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 ${isSyncingThis ? 'animate-spin' : ''}`}
-                      />
-                      <span>
-                        {isSyncingThis
-                          ? isId
-                            ? 'Proses...'
-                            : 'Syncing...'
-                          : isId
-                            ? 'Sinkron'
-                            : 'Sync'}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onDisconnectPlatform(acc.platform)}
-                    className={`px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center justify-center gap-1.5 ${
-                      onSyncPlatform ? '' : 'col-span-2'
-                    }`}
-                  >
-                    <Unplug className="w-3.5 h-3.5" />
-                    <span>{isId ? 'Putus' : 'Disconnect'}</span>
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={connectingPlatform === acc.platform}
-                  onClick={() => onConnectPlatform(acc.platform)}
-                  className="w-full px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-1.5"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>
-                    {connectingPlatform === acc.platform
-                      ? isId
-                        ? 'Menunggu OAuth...'
-                        : 'Waiting for OAuth...'
-                      : diag?.envConfigured
-                        ? isId
-                          ? `Hubungkan ${platformLabel(acc.platform)}`
-                          : `Connect ${platformLabel(acc.platform)}`
-                        : isId
-                          ? `Cek Setup ${platformLabel(acc.platform)}`
-                          : `Check ${platformLabel(acc.platform)} Setup`}
-                  </span>
-                </button>
-              )}
-            </article>
-          );
-        })}
-      </section>
-
-      {/* Studio CSV / JSON Importer & Metric Enricher */}
+      {/* Studio CSV / JSON Importer (only shown when feature flag enabled) */}
       {onImportStudioCsv && (
         <section className="studio-card p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -343,37 +169,13 @@ export function SocialAccountsView({
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                 <h2 className="text-base font-bold font-display text-slate-900">
-                  {isId
-                    ? 'Impor & Perkaya Analitik Studio (CSV / JSON)'
-                    : 'Import & Enrich Studio Analytics (CSV / JSON)'}
+                  {isId ? 'Impor Data Studio (CSV / JSON)' : 'Import Studio Data (CSV / JSON)'}
                 </h2>
               </div>
               <p className="text-xs text-slate-500 leading-relaxed">
-                {isId ? (
-                  <>
-                    Gunakan fitur ini untuk memuat data ekspor resmi dari{' '}
-                    <span className="font-semibold text-slate-800">
-                      TikTok Studio, Meta Business Suite (Instagram), atau YouTube Studio
-                    </span>{' '}
-                    sekaligus melengkapi metrik yang tidak dibuka API gratis (seperti{' '}
-                    <span className="font-semibold text-slate-800">
-                      Disimpan &amp; Retensi TikTok
-                    </span>
-                    ).
-                  </>
-                ) : (
-                  <>
-                    Import official exports from{' '}
-                    <span className="font-semibold text-slate-800">
-                      TikTok Studio, Meta Business Suite (Instagram), or YouTube Studio
-                    </span>{' '}
-                    to fill metrics unavailable on free APIs (like{' '}
-                    <span className="font-semibold text-slate-800">
-                      TikTok Saves &amp; Retention %
-                    </span>
-                    ).
-                  </>
-                )}
+                {isId
+                  ? 'Unggah file ekspor dari TikTok Studio, Meta Business Suite, atau YouTube Studio untuk melengkapi data performa.'
+                  : 'Upload official exports from TikTok Studio, Meta Business Suite, or YouTube Studio to enrich performance data.'}
               </p>
             </div>
             <button
@@ -406,7 +208,7 @@ export function SocialAccountsView({
             </label>
 
             <label className="text-xs text-slate-600 space-y-1">
-              <span>{isId ? 'Handle Akun (Opsional)' : 'Account Handle (Optional)'}</span>
+              <span>{isId ? 'Nama Akun (Opsional)' : 'Account Handle (Optional)'}</span>
               <input
                 type="text"
                 value={importHandle}
@@ -418,7 +220,7 @@ export function SocialAccountsView({
 
             <label className="text-xs text-slate-600 space-y-1">
               <span>
-                {isId ? 'Total Pengikut Saat Ini (Opsional)' : 'Current Followers (Optional)'}
+                {isId ? 'Total Pengikut (Opsional)' : 'Current Followers (Optional)'}
               </span>
               <input
                 type="text"
@@ -462,26 +264,42 @@ export function SocialAccountsView({
         </section>
       )}
 
-      <ApiConnectionGuide
-        lang={lang}
-        diagnostics={diagnostics}
-        connectingGoogleYouTube={connectingGoogleYouTube}
-        youtubeConnected={Boolean(youtubeDiag?.oauthConnected)}
-        onConnectYouTubeWithGoogle={onConnectYouTubeWithGoogle}
-      />
-
-      {/* Sync History Logs */}
+      {/* Clean Sync History */}
       <section className="studio-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100">
-          <h3 className="text-base font-bold font-display text-slate-900">
-            {isId ? 'Riwayat Sinkronisasi (API Live)' : 'Synchronization History (Live API)'}
-          </h3>
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold font-display text-slate-900">
+              {isId ? 'Riwayat Pembaruan Data' : 'Data Refresh History'}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isId
+                ? 'Catatan kapan data konten dan performa terakhir kali diperbarui.'
+                : 'Log of when your posts and performance numbers were last refreshed.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={onSyncNow}
+            className="px-4 py-2 bg-emerald-600 text-white text-xs font-semibold rounded-xl hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            <span>
+              {syncing
+                ? isId
+                  ? 'Memperbarui...'
+                  : 'Refreshing...'
+                : isId
+                  ? 'Perbarui Semua Akun'
+                  : 'Refresh All Accounts'}
+            </span>
+          </button>
         </div>
         {syncLogs.length === 0 ? (
           <div className="px-5 py-6 text-xs text-slate-500">
             {isId
-              ? 'Belum ada riwayat sinkronisasi. Hubungkan platform melalui OAuth lalu klik Sinkronkan.'
-              : 'No sync history yet. Connect a platform via OAuth and click Sync.'}
+              ? 'Belum ada riwayat pembaruan. Hubungkan akun sosial media di atas lalu klik Perbarui Semua Akun.'
+              : 'No refresh history yet. Connect a social account above and click Refresh All Accounts.'}
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
@@ -501,20 +319,43 @@ export function SocialAccountsView({
                       {log.status === 'synced'
                         ? isId
                           ? 'Berhasil'
-                          : 'Synced'
-                        : log.status}
+                          : 'Updated'
+                        : isId
+                          ? 'Gagal'
+                          : log.status}
                     </span>
                   </div>
                   <div className="text-slate-500">{log.message}</div>
                 </div>
                 <div className="font-mono-num text-slate-500 whitespace-nowrap">
-                  {log.itemsSynced} {isId ? 'konten' : 'items'} · {log.syncedAt}
+                  {log.itemsSynced} {isId ? 'konten' : 'posts'} · {log.syncedAt}
                 </div>
               </div>
             ))}
           </div>
         )}
       </section>
+
+      {/* Collapsed Admin/Developer Setup Guide (hidden by default for non-IT users) */}
+      <details className="group">
+        <summary className="list-none cursor-pointer inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors">
+          <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
+          <span>
+            {isId
+              ? 'Pengaturan Teknis (Khusus Admin / Developer)'
+              : 'Technical Setup Guide (Admin / Developer Only)'}
+          </span>
+        </summary>
+        <div className="mt-3">
+          <ApiConnectionGuide
+            lang={lang}
+            diagnostics={diagnostics}
+            connectingGoogleYouTube={connectingGoogleYouTube}
+            youtubeConnected={Boolean(youtubeDiag?.oauthConnected)}
+            onConnectYouTubeWithGoogle={onConnectYouTubeWithGoogle}
+          />
+        </div>
+      </details>
     </div>
   );
 }

@@ -97,28 +97,52 @@ export function isSnapshotStale(
   return elapsedMs >= intervalMinutes * 60 * 1000;
 }
 
-export function formatSyncFreshness(lastSyncedAtIso: string | null): {
+export function formatSyncFreshness(
+  lastSyncedAtIso: string | null,
+  lang: 'id' | 'en' = 'id'
+): {
   label: string;
   isStale: boolean;
 } {
   if (!lastSyncedAtIso) {
-    return { label: 'Belum pernah sinkron', isStale: true };
+    return {
+      label: lang === 'id' ? 'Belum pernah sinkron' : 'Never synced',
+      isStale: true,
+    };
   }
   const diffMs = Math.max(0, Date.now() - new Date(lastSyncedAtIso).getTime());
   const mins = Math.floor(diffMs / 60_000);
   if (mins < 1) {
-    return { label: 'Up to date · Baru saja', isStale: false };
+    return {
+      label: lang === 'id' ? 'Terbaru · Baru saja' : 'Up to date · Just now',
+      isStale: false,
+    };
   }
   if (mins < 60) {
     return {
-      label: `${mins <= 15 ? 'Up to date' : 'Perlu refresh'} · ${mins} menit lalu`,
+      label:
+        lang === 'id'
+          ? `${mins <= 15 ? 'Terbaru' : 'Perlu refresh'} · ${mins} mnt lalu`
+          : `${mins <= 15 ? 'Up to date' : 'Refresh due'} · ${mins}m ago`,
       isStale: mins > 15,
     };
   }
   const hours = Math.floor(mins / 60);
   if (hours < 24) {
-    return { label: `Terakhir update ${hours} jam lalu`, isStale: true };
+    return {
+      label:
+        lang === 'id'
+          ? `Update ${hours} jam lalu`
+          : `Updated ${hours}h ago`,
+      isStale: true,
+    };
   }
   const days = Math.floor(hours / 24);
-  return { label: `Terakhir update ${days} hari lalu`, isStale: true };
+  return {
+    label:
+      lang === 'id'
+        ? `Update ${days} hari lalu`
+        : `Updated ${days}d ago`,
+    isStale: true,
+  };
 }

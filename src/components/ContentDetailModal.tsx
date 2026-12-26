@@ -8,20 +8,37 @@ import {
   formatShortDate,
   platformLabel,
 } from '../utils/formatters';
+import type { Lang } from '../utils/i18n';
 
 interface ContentDetailModalProps {
+  lang?: Lang;
   item: ContentItem | null;
   comments: AudienceComment[];
   onClose: () => void;
   onUpdateAnalysis: (itemId: string, patch: Partial<ContentItem>) => void;
 }
 
+function formatWatchTime(seconds: number | null | undefined, lang: Lang): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return 'N/A';
+  if (seconds < 60) return `${Math.round(seconds)}${lang === 'id' ? ' dtk' : 's'}`;
+  const mins = Math.floor(seconds / 60);
+  if (mins < 60) {
+    const remSec = Math.round(seconds % 60);
+    return lang === 'id' ? `${mins}m ${remSec}d` : `${mins}m ${remSec}s`;
+  }
+  const hrs = Math.floor(mins / 60);
+  const remMin = mins % 60;
+  return lang === 'id' ? `${hrs}j ${remMin}m` : `${hrs}h ${remMin}m`;
+}
+
 export function ContentDetailModal({
+  lang = 'id',
   item,
   comments,
   onClose,
   onUpdateAnalysis,
 }: ContentDetailModalProps) {
+  const isId = lang === 'id';
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisStatusNote, setAnalysisStatusNote] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -51,15 +68,21 @@ export function ContentDetailModal({
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to analyze content');
+        throw new Error(
+          data.error || (isId ? 'Gagal menganalisis konten.' : 'Failed to analyze content.')
+        );
       }
       if (data.cached) {
         setAnalysisStatusNote(
-          `Served from cached analysis (${data.analysisVersion}, ${data.model}) — skipped duplicate model call.`
+          isId
+            ? `Menggunakan hasil analisis tersimpan (${data.analysisVersion}, ${data.model}) — tidak memanggil ulang AI.`
+            : `Served from cached analysis (${data.analysisVersion}, ${data.model}) — skipped duplicate model call.`
         );
       } else {
         setAnalysisStatusNote(
-          `Fresh Gemini analysis (${data.analysisVersion}, ${data.model}) saved.`
+          isId
+            ? `Analisis AI baru (${data.analysisVersion}, ${data.model}) berhasil disimpan.`
+            : `Fresh Gemini analysis (${data.analysisVersion}, ${data.model}) saved.`
         );
         if (item.analysis) {
           onUpdateAnalysis(item.id, {
@@ -84,10 +107,14 @@ export function ContentDetailModal({
       const isTimeout = err instanceof DOMException && err.name === 'TimeoutError';
       setAnalysisError(
         isTimeout
-          ? 'Analysis request timed out. Please retry.'
+          ? isId
+            ? 'Permintaan analisis melebihi batas waktu. Silakan coba lagi.'
+            : 'Analysis request timed out. Please retry.'
           : err instanceof Error
             ? err.message
-            : 'Unable to reach Gemini analysis service.'
+            : isId
+              ? 'Tidak dapat terhubung ke layanan analisis AI.'
+              : 'Unable to reach Gemini analysis service.'
       );
     } finally {
       setAnalyzing(false);
@@ -95,39 +122,131 @@ export function ContentDetailModal({
   }
 
   const metricCells = [
-    { label: 'Views', value: formatCompactNumber(item.views), source: 'First-party' },
-    { label: 'Likes', value: formatCompactNumber(item.likes), source: 'First-party' },
-    { label: 'Comments', value: formatCompactNumber(item.comments), source: 'First-party' },
-    { label: 'Shares', value: formatCompactNumber(item.shares), source: 'First-party' },
-    { label: 'Saves', value: formatCompactNumber(item.saves), source: item.saves === null ? 'Unavailable' : 'First-party' },
-    { label: 'Reach', value: formatCompactNumber(item.reach), source: item.reach === null ? 'Unavailable' : 'First-party' },
-    { label: 'Retention', value: formatPercent(item.retentionRate), source: item.retentionRate === null ? 'Unavailable' : 'First-party' },
     {
-      label: 'Engagement Rate',
+      label: isId ? 'Tayangan' : 'Views',
+      value: formatCompactNumber(item.views),
+      source: isId ? 'Data API' : 'First-party',
+    },
+    {
+      label: isId ? 'Jangkauan' : 'Reach',
+      value: formatCompactNumber(item.reach),
+      source:
+        item.reach === null
+          ? isId
+            ? 'Tidak tersedia'
+            : 'Unavailable'
+          : isId
+            ? 'Data API'
+            : 'First-party',
+    },
+    {
+      label: isId ? 'Waktu Tonton Total' : 'Total Watch Time',
+      value: formatWatchTime(item.watchTime, lang),
+      source:
+        item.watchTime === null
+          ? isId
+            ? 'Tidak tersedia'
+            : 'Unavailable'
+          : isId
+            ? 'Data API'
+            : 'First-party',
+    },
+    {
+      label: isId ? 'Rata-rata Tonton' : 'Avg Watch Duration',
+      value: formatWatchTime(item.averageWatchDuration, lang),
+      source:
+        item.averageWatchDuration === null
+          ? isId
+            ? 'Tidak tersedia'
+            : 'Unavailable'
+          : isId
+            ? 'Data API'
+            : 'First-party',
+    },
+    {
+      label: isId ? 'Retensi' : 'Retention',
+      value: formatPercent(item.retentionRate),
+      source:
+        item.retentionRate === null
+          ? isId
+            ? 'Tidak tersedia'
+            : 'Unavailable'
+          : isId
+            ? 'Data API'
+            : 'First-party',
+    },
+    {
+      label: isId ? 'Suka' : 'Likes',
+      value: formatCompactNumber(item.likes),
+      source: isId ? 'Data API' : 'First-party',
+    },
+    {
+      label: isId ? 'Komentar' : 'Comments',
+      value: formatCompactNumber(item.comments),
+      source: isId ? 'Data API' : 'First-party',
+    },
+    {
+      label: isId ? 'Dibagikan' : 'Shares',
+      value: formatCompactNumber(item.shares),
+      source: isId ? 'Data API' : 'First-party',
+    },
+    {
+      label: isId ? 'Disimpan' : 'Saves',
+      value: formatCompactNumber(item.saves),
+      source:
+        item.saves === null
+          ? isId
+            ? 'Tidak tersedia'
+            : 'Unavailable'
+          : isId
+            ? 'Data API'
+            : 'First-party',
+    },
+    {
+      label: isId ? 'Pengikut Baru' : 'Follower Delta',
+      value:
+        item.followerChange !== null
+          ? `${item.followerChange >= 0 ? '+' : ''}${item.followerChange}`
+          : 'N/A',
+      source:
+        item.followerChange === null
+          ? isId
+            ? 'Tidak tersedia'
+            : 'Unavailable'
+          : isId
+            ? 'Data API'
+            : 'First-party',
+    },
+    {
+      label: isId ? 'Rasio Interaksi' : 'Engagement Rate',
       value: formatPercent(item.engagementRate, 2),
-      source: item.engagementFormula === 'reach_based' ? 'Derived (Reach)' : 'Derived (Views)',
+      source:
+        item.engagementFormula === 'reach_based'
+          ? isId
+            ? 'Dihitung (Jangkauan)'
+            : 'Derived (Reach)'
+          : isId
+            ? 'Dihitung (Tayangan)'
+            : 'Derived (Views)',
     },
   ];
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0F2419]/60 flex justify-end"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label={`Content detail: ${item.title}`}
+      aria-label={`${isId ? 'Detail konten' : 'Content detail'}: ${item.title}`}
     >
-      <div
-        className="fixed inset-0"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div className="relative z-10 w-full max-w-3xl bg-[#FAF7F2] h-full overflow-y-auto shadow-2xl border-l border-[#0F2419]/15">
-        <div className="sticky top-0 z-10 bg-white border-b border-[#0F2419]/10 px-6 py-4 flex items-center justify-between gap-4">
+      <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
+      <div className="relative z-10 w-full max-w-3xl bg-slate-50 h-full overflow-y-auto shadow-2xl border-l border-slate-200">
+        <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="text-xs text-[#4A5D52]">
-              {platformLabel(item.platform)} · {item.contentType} · {formatShortDate(item.publishedAt)}
+            <div className="text-xs text-slate-500">
+              {platformLabel(item.platform)} · {item.contentType} ·{' '}
+              {formatShortDate(item.publishedAt)}
             </div>
-            <h2 className="text-lg font-bold font-display text-[#0F2419] truncate">
+            <h2 className="text-lg font-bold font-display text-slate-900 truncate">
               {item.title}
             </h2>
           </div>
@@ -136,16 +255,16 @@ export function ContentDetailModal({
               href={item.url}
               target="_blank"
               rel="noreferrer"
-              className="px-3 py-1.5 text-xs font-medium text-[#0F2419] border border-[#0F2419]/15 rounded-lg hover:bg-[#F5F0E8] inline-flex items-center gap-1.5"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
             >
-              <span>Source</span>
+              <span>{isId ? 'Buka Asli' : 'Source'}</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close content detail"
-              className="p-2 text-[#4A5D52] hover:text-[#0F2419] rounded-lg hover:bg-[#F5F0E8]"
+              aria-label={isId ? 'Tutup detail konten' : 'Close content detail'}
+              className="p-2 text-slate-500 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -154,73 +273,83 @@ export function ContentDetailModal({
 
         <div className="p-6 space-y-6">
           {/* Header media + metadata */}
-          <div className="bg-white border border-[#0F2419]/10 rounded-xl p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
+          <div className="studio-card p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
             <div className="md:col-span-5">
               <img
                 src={item.thumbnailUrl}
                 alt={item.title}
                 referrerPolicy="no-referrer"
-                className="w-full h-48 md:h-full object-cover rounded-lg bg-[#F5F0E8]"
+                className="w-full h-48 md:h-full object-cover rounded-xl bg-slate-100"
               />
             </div>
             <div className="md:col-span-7 space-y-3">
-              <div className="text-xs text-[#4A5D52]">
-                Duration <span className="font-mono-num text-[#0F2419]">{formatDuration(item.duration)}</span>
+              <div className="text-xs text-slate-500">
+                {isId ? 'Durasi' : 'Duration'}{' '}
+                <span className="font-mono-num font-semibold text-slate-900">
+                  {formatDuration(item.duration)}
+                </span>
                 <span aria-hidden="true"> · </span>
-                Follower delta{' '}
-                <span className="font-mono-num text-[#2D6A4F]">
-                  {item.followerChange !== null ? `+${item.followerChange}` : 'N/A (API)'}
+                {isId ? 'Pengikut baru' : 'Follower delta'}{' '}
+                <span className="font-mono-num font-semibold text-emerald-600">
+                  {item.followerChange !== null
+                    ? `${item.followerChange >= 0 ? '+' : ''}${item.followerChange}`
+                    : 'N/A'}
                 </span>
               </div>
-              <p className="text-sm text-[#0F2419] leading-relaxed">{item.caption}</p>
-              <div className="text-xs text-[#4A5D52]">{item.hashtags.join(' ')}</div>
+              <p className="text-sm text-slate-800 leading-relaxed">{item.caption}</p>
+              {item.hashtags.length > 0 && (
+                <div className="text-xs text-slate-500">{item.hashtags.join(' ')}</div>
+              )}
 
               <div className="pt-2 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={analyzing}
-                  onClick={() => handleRunGeminiAnalysis(false)}
-                  className="px-3 py-1.5 text-xs font-medium bg-[#F5F0E8] text-[#0F2419] border border-[#0F2419]/15 rounded-lg hover:bg-[#EDE5D8] disabled:opacity-60 inline-flex items-center gap-1.5"
+                  onClick={() => void handleRunGeminiAnalysis(false)}
+                  className="px-3 py-1.5 text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-200/70 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${analyzing ? 'animate-spin' : ''}`} />
-                  <span>Verify Cached Analysis</span>
+                  <span>{isId ? 'Cek Analisis Tersimpan' : 'Verify Cached Analysis'}</span>
                 </button>
                 <button
                   type="button"
                   disabled={analyzing}
-                  onClick={() => handleRunGeminiAnalysis(true)}
-                  className="px-3 py-1.5 text-xs font-medium bg-[#2D6A4F] text-white rounded-lg hover:bg-[#0F2419] disabled:opacity-60"
+                  onClick={() => void handleRunGeminiAnalysis(true)}
+                  className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-60 transition-colors"
                 >
-                  Re-analyze (v1.3)
+                  {isId ? 'Analisis Ulang AI' : 'Re-analyze (v1.3)'}
                 </button>
               </div>
               {analysisStatusNote && (
-                <p className="text-xs text-[#2D6A4F]">{analysisStatusNote}</p>
+                <p className="text-xs text-emerald-700">{analysisStatusNote}</p>
               )}
-              {analysisError && (
-                <p className="text-xs text-[#B91C1C]">{analysisError}</p>
-              )}
+              {analysisError && <p className="text-xs text-rose-600">{analysisError}</p>}
             </div>
           </div>
 
           {/* Performance Metrics */}
-          <section className="bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold font-display text-[#0F2419]">
-                Performance Metrics
+          <section className="studio-card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold font-display text-slate-900">
+                {isId ? 'Ringkasan Metrik Performa' : 'Performance Metrics'}
               </h3>
-              <span className="text-[11px] text-[#4A5D52]">
-                Unavailable API fields are shown as N/A (API)
+              <span className="text-[11px] text-slate-500">
+                {isId
+                  ? 'Metrik yang tidak dibuka API platform tampil sebagai N/A'
+                  : 'Unavailable API fields are shown as N/A'}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
               {metricCells.map((cell) => (
-                <div key={cell.label} className="border-t border-[#0F2419]/8 pt-2.5">
-                  <div className="text-[11px] text-[#4A5D52]">{cell.label}</div>
-                  <div className="text-lg font-bold font-mono-num text-[#0F2419] mt-0.5">
+                <div
+                  key={cell.label}
+                  className="rounded-xl bg-slate-50 border border-slate-100 p-3"
+                >
+                  <div className="text-[11px] text-slate-500">{cell.label}</div>
+                  <div className="text-lg font-bold font-mono-num text-slate-900 mt-0.5">
                     {cell.value}
                   </div>
-                  <div className="text-[10px] text-[#4A5D52]">{cell.source}</div>
+                  <div className="text-[10px] text-slate-400">{cell.source}</div>
                 </div>
               ))}
             </div>
@@ -229,94 +358,116 @@ export function ContentDetailModal({
           {/* Content Analysis & AI Verdict */}
           {item.analysis && (
             <>
-              <section className="bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-4">
+              <section className="studio-card p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold font-display text-[#0F2419]">
-                    Content Intelligence Breakdown
+                  <h3 className="text-sm font-bold font-display text-slate-900">
+                    {isId ? 'Bedah Pola Konten' : 'Content Intelligence Breakdown'}
                   </h3>
-                  <span className="text-[11px] font-mono-num text-[#4A5D52]">
+                  <span className="text-[11px] font-mono-num text-slate-400">
                     {item.analysis.model} · {item.analysis.analysisVersion}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-xs">
                   <div>
-                    <span className="text-[#4A5D52] block">Pillar</span>
-                    <span className="font-semibold text-[#0F2419]">
+                    <span className="text-slate-500 block">{isId ? 'Pilar' : 'Pillar'}</span>
+                    <span className="font-semibold text-slate-900">
                       {item.analysis.parentPillar} / {item.analysis.contentPillar}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#4A5D52] block">Topic</span>
-                    <span className="font-semibold text-[#0F2419]">{item.analysis.topic}</span>
+                    <span className="text-slate-500 block">{isId ? 'Topik' : 'Topic'}</span>
+                    <span className="font-semibold text-slate-900">{item.analysis.topic}</span>
                   </div>
                   <div>
-                    <span className="text-[#4A5D52] block">Hook Type</span>
-                    <span className="font-semibold text-[#2D6A4F]">{item.analysis.hookType}</span>
+                    <span className="text-slate-500 block">
+                      {isId ? 'Tipe Hook' : 'Hook Type'}
+                    </span>
+                    <span className="font-semibold text-emerald-700">
+                      {item.analysis.hookType}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-[#4A5D52] block">Format &amp; Style</span>
-                    <span className="font-semibold text-[#0F2419]">
+                    <span className="text-slate-500 block">
+                      {isId ? 'Format & Gaya' : 'Format & Style'}
+                    </span>
+                    <span className="font-semibold text-slate-900">
                       {item.analysis.format} · {item.analysis.visualStyle}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#4A5D52] block">Tone &amp; Pacing</span>
-                    <span className="font-semibold text-[#0F2419]">
+                    <span className="text-slate-500 block">
+                      {isId ? 'Gaya & Tempo' : 'Tone & Pacing'}
+                    </span>
+                    <span className="font-semibold text-slate-900">
                       {item.analysis.tone} · {item.analysis.audio.speechPacing}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#4A5D52] block">CTA</span>
-                    <span className="font-semibold text-[#0F2419]">{item.analysis.cta}</span>
+                    <span className="text-slate-500 block">CTA</span>
+                    <span className="font-semibold text-slate-900">{item.analysis.cta}</span>
                   </div>
                 </div>
 
-                <div className="border-t border-[#0F2419]/8 pt-3 space-y-2 text-xs">
-                  <div className="font-semibold text-[#0F2419]">Narrative Structure</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[#4A5D52]">
+                <div className="border-t border-slate-100 pt-3 space-y-2 text-xs">
+                  <div className="font-semibold text-slate-900">
+                    {isId ? 'Struktur Cerita' : 'Narrative Structure'}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600">
                     <div>
-                      <span className="font-medium text-[#0F2419]">Hook:</span>{' '}
+                      <span className="font-semibold text-slate-900">Hook:</span>{' '}
                       {item.analysis.structure.hook}
                     </div>
                     <div>
-                      <span className="font-medium text-[#0F2419]">Explanation:</span>{' '}
+                      <span className="font-semibold text-slate-900">
+                        {isId ? 'Penjelasan:' : 'Explanation:'}
+                      </span>{' '}
                       {item.analysis.structure.explanation}
                     </div>
                     <div>
-                      <span className="font-medium text-[#0F2419]">Payoff:</span>{' '}
+                      <span className="font-semibold text-slate-900">
+                        {isId ? 'Penutup:' : 'Payoff:'}
+                      </span>{' '}
                       {item.analysis.structure.payoff}
                     </div>
                     <div>
-                      <span className="font-medium text-[#0F2419]">Visual Subject:</span>{' '}
+                      <span className="font-semibold text-slate-900">
+                        {isId ? 'Subjek Visual:' : 'Visual Subject:'}
+                      </span>{' '}
                       {item.analysis.visual.mainSubject} ({item.analysis.visual.environment})
                     </div>
                   </div>
                 </div>
               </section>
 
-              <section className="bg-[#0F2419] text-[#F5F0E8] rounded-xl p-5 space-y-4">
+              <section className="bg-slate-900 text-slate-100 rounded-2xl p-5 space-y-4">
                 <div>
-                  <div className="text-xs text-[#F4A522] font-medium">
-                    AI Verdict · Why It Performed
+                  <div className="text-xs text-emerald-400 font-semibold">
+                    {isId
+                      ? 'Kesimpulan AI · Kenapa Konten Ini Berperforma'
+                      : 'AI Verdict · Why It Performed'}
                   </div>
                   <p className="text-sm text-white mt-1 leading-relaxed">
                     {item.analysis.aiVerdict}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/10 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-white/10 text-xs">
                   <div className="space-y-1.5">
-                    <div className="font-semibold text-[#F4A522]">What to Repeat</div>
-                    <ul className="space-y-1 text-[#F5F0E8]/90 list-disc pl-4">
+                    <div className="font-semibold text-emerald-400">
+                      {isId ? 'Yang Perlu Diulang' : 'What to Repeat'}
+                    </div>
+                    <ul className="space-y-1 text-slate-200 list-disc pl-4">
                       {item.analysis.whatToRepeat.map((pt, i) => (
                         <li key={i}>{pt}</li>
                       ))}
                     </ul>
                   </div>
                   <div className="space-y-1.5">
-                    <div className="font-semibold text-white">What to Improve</div>
-                    <ul className="space-y-1 text-[#F5F0E8]/90 list-disc pl-4">
+                    <div className="font-semibold text-amber-300">
+                      {isId ? 'Yang Bisa Ditingkatkan' : 'What to Improve'}
+                    </div>
+                    <ul className="space-y-1 text-slate-200 list-disc pl-4">
                       {item.analysis.whatToImprove.map((pt, i) => (
                         <li key={i}>{pt}</li>
                       ))}
@@ -328,32 +479,36 @@ export function ContentDetailModal({
           )}
 
           {/* Audience Comment Themes for this Video */}
-          <section className="bg-white border border-[#0F2419]/10 rounded-xl p-5 space-y-3">
-            <h3 className="text-sm font-bold font-display text-[#0F2419]">
-              Audience Comment Themes ({relatedComments.length} sampled)
+          <section className="studio-card p-5 space-y-3">
+            <h3 className="text-sm font-bold font-display text-slate-900">
+              {isId
+                ? `Tema Komentar Audiens (${relatedComments.length} sampel)`
+                : `Audience Comment Themes (${relatedComments.length} sampled)`}
             </h3>
             {relatedComments.length === 0 ? (
-              <p className="text-xs text-[#4A5D52]">
-                No comment threads sampled for this post yet.
+              <p className="text-xs text-slate-500">
+                {isId
+                  ? 'Belum ada komentar yang diambil untuk postingan ini.'
+                  : 'No comment threads sampled for this post yet.'}
               </p>
             ) : (
               <div className="space-y-3">
-                <div className="text-xs text-[#4A5D52]">
-                  Dominant themes:{' '}
+                <div className="text-xs text-slate-500">
+                  {isId ? 'Tema dominan:' : 'Dominant themes:'}{' '}
                   {Array.from(themeCounts.entries())
                     .map(([theme, cnt]) => `${theme} (${cnt})`)
                     .join(' · ')}
                 </div>
-                <div className="divide-y divide-[#0F2419]/8">
+                <div className="divide-y divide-slate-100">
                   {relatedComments.map((c) => (
-                    <div key={c.id} className="py-2 text-xs space-y-0.5">
-                      <div className="flex items-center justify-between text-[#4A5D52]">
-                        <span className="font-medium text-[#0F2419]">{c.authorHandle}</span>
+                    <div key={c.id} className="py-2.5 text-xs space-y-0.5">
+                      <div className="flex items-center justify-between text-slate-500">
+                        <span className="font-semibold text-slate-900">{c.authorHandle}</span>
                         <span>
                           {c.theme} · {c.intent}
                         </span>
                       </div>
-                      <p className="text-[#0F2419]">{c.body}</p>
+                      <p className="text-slate-700">{c.body}</p>
                     </div>
                   ))}
                 </div>

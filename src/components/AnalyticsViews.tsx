@@ -41,7 +41,7 @@ export function CrossPlatformView({
           </h2>
           <p className="text-xs text-slate-500">{t.overview.comparisonSub}</p>
         </div>
-        <PlatformComparisonBars platforms={comparison} />
+        <PlatformComparisonBars platforms={comparison} lang={lang} />
       </section>
 
       <section className="space-y-4">

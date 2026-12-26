@@ -167,7 +167,7 @@ export const COPY = {
       historyTitle: 'Riwayat Pembaruan Data',
       historyEmpty: 'Belum ada riwayat pembaruan. Hubungkan akun lalu klik Perbarui.',
       connectedCount: (a: number, b: number) => `${a} dari ${b} akun aktif`,
-      facebookNote: 'Koneksi langsung Halaman Facebook sedang disiapkan.Crosspost Reels dari Instagram sudah terbaca.',
+      facebookNote: 'Koneksi langsung Halaman Facebook sedang disiapkan. Crosspost Reels dari Instagram sudah terbaca.',
     },
   },
   en: {

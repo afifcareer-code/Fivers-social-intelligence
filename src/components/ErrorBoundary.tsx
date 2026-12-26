@@ -29,13 +29,15 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F5F0E8] text-[#0F2419] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-[#0F2419]/15 rounded-xl p-6 space-y-4">
-            <h1 className="text-xl font-bold font-display">Workspace Recovery</h1>
-            <p className="text-sm text-[#4A5D52] leading-relaxed">
-              A component encountered an unexpected state. Your saved data remains intact.
+        <div className="min-h-screen bg-[#F3F5F8] text-slate-900 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full studio-card p-6 space-y-4">
+            <h1 className="text-xl font-bold font-display text-slate-900">
+              Pemulihan Workspace
+            </h1>
+            <p className="text-sm text-slate-500 leading-relaxed">
+              Terjadi kendala pada salah satu tampilan. Data tersimpan kamu tetap aman.
             </p>
-            <div className="bg-[#F5F0E8] border border-[#0F2419]/10 rounded-lg p-3 text-xs font-mono-num text-[#0F2419] break-words">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono-num text-slate-700 break-words">
               {this.state.errorMessage}
             </div>
             <button
@@ -44,9 +46,9 @@ export class ErrorBoundary extends Component<Props, State> {
                 this.setState({ hasError: false, errorMessage: '' });
                 window.location.reload();
               }}
-              className="px-4 py-2 bg-[#2D6A4F] text-white text-sm font-medium rounded-lg hover:bg-[#0F2419] transition-colors"
+              className="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 transition-colors"
             >
-              Reload Workspace
+              Muat Ulang Workspace
             </button>
           </div>
         </div>

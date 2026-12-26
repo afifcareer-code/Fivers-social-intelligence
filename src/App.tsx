@@ -491,8 +491,8 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
   const syncFreshness = useMemo(() => {
     void freshnessTick;
-    return formatSyncFreshness(lastLiveSyncIso);
-  }, [lastLiveSyncIso, freshnessTick]);
+    return formatSyncFreshness(lastLiveSyncIso, lang);
+  }, [lastLiveSyncIso, freshnessTick, lang]);
 
   // Strictly live API data — zero dummy/demo fallbacks
   const accounts = liveAccounts;
@@ -1214,6 +1214,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'content-all' && (
             <ContentListView
+              lang={lang}
               mode="all"
               dataMode={dataMode}
               items={activeContent}
@@ -1223,6 +1224,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'content-top' && (
             <ContentListView
+              lang={lang}
               mode="top"
               dataMode={dataMode}
               items={activeContent}
@@ -1232,27 +1234,29 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'content-underperforming' && (
             <UnderperformingView
+              lang={lang}
               underperformers={underperformers}
               onSelectContent={setSelectedContent}
             />
           )}
 
-          {activeRoute === 'content-dna' && <ContentDNAView dna={contentDna} />}
+          {activeRoute === 'content-dna' && <ContentDNAView lang={lang} dna={contentDna} />}
 
           {activeRoute === 'content-hooks' && (
-            <HookIntelligenceView hooks={hookRows} />
+            <HookIntelligenceView lang={lang} hooks={hookRows} />
           )}
 
           {activeRoute === 'audience-comments' && (
-            <CommentsFeedView comments={activeComments} />
+            <CommentsFeedView lang={lang} comments={activeComments} />
           )}
 
           {activeRoute === 'audience-topics' && (
-            <AudienceTopicsView clusters={commentClusters} />
+            <AudienceTopicsView lang={lang} clusters={commentClusters} />
           )}
 
           {activeRoute === 'audience-questions' && (
             <AudienceQuestionsView
+              lang={lang}
               audienceWants={audienceWants}
               onOpenStrategy={() => setActiveRoute('ai-strategy')}
             />
@@ -1260,6 +1264,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'ai-analyst' && (
             <AiAnalystView
+              lang={lang}
               messages={analystMessages}
               contextPayload={analystContextPayload}
               onAddMessage={handleAddAnalystMessage}
@@ -1268,6 +1273,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'ai-insights' && (
             <InsightsView
+              lang={lang}
               hooks={hookRows}
               dna={contentDna}
               platforms={platformComparison}
@@ -1276,10 +1282,11 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
             />
           )}
 
-          {activeRoute === 'ai-gaps' && <ContentGapsView gaps={contentGaps} />}
+          {activeRoute === 'ai-gaps' && <ContentGapsView lang={lang} gaps={contentGaps} />}
 
           {activeRoute === 'ai-strategy' && (
             <StrategyGeneratorView
+              lang={lang}
               strategy={strategyPlan}
               strategySummary={strategySummary}
               contextPayload={analystContextPayload}
@@ -1294,6 +1301,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'connections-accounts' && (
             <SocialAccountsView
+              lang={lang}
               dataMode={dataMode}
               accounts={accounts}
               syncLogs={syncLogs}
@@ -1321,6 +1329,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
 
           {activeRoute === 'settings' && (
             <SettingsView
+              lang={lang}
               dataMode={dataMode}
               userEmail={user?.email ?? null}
               onChangeDataMode={handleChangeDataMode}
@@ -1331,6 +1340,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
       </div>
 
       <ContentDetailModal
+        lang={lang}
         item={selectedContent}
         comments={activeComments}
         onClose={() => setSelectedContent(null)}

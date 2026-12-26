@@ -408,7 +408,7 @@ export function OverviewView({
               </button>
             </div>
           </div>
-          <ViewsTrendChart data={activeTrendSeries} />
+          <ViewsTrendChart data={activeTrendSeries} lang={lang} />
         </div>
 
         <div className="xl:col-span-5 studio-card p-5 space-y-4">
@@ -427,7 +427,7 @@ export function OverviewView({
               {t.overview.viewDetail}
             </button>
           </div>
-          <PlatformComparisonBars platforms={platformComparison} />
+          <PlatformComparisonBars platforms={platformComparison} lang={lang} />
         </div>
       </div>
 
@@ -444,7 +444,7 @@ export function OverviewView({
                 : 'Share of views by content topic'}
             </p>
           </div>
-          <ContentPillarChart pillars={pillarBreakdown} />
+          <ContentPillarChart pillars={pillarBreakdown} lang={lang} />
         </div>
 
         <div className="lg:col-span-5 studio-card p-5 space-y-4">

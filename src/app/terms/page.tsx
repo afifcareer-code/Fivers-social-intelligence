@@ -2,15 +2,15 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'Ketentuan Layanan · Fivers Social Intelligence',
-  description: 'Aturan pemakaian Fivers Social Intelligence.',
+  title: 'Ketentuan Layanan · Fivers Social Media Analytics',
+  description: 'Aturan pemakaian Fivers Social Media Analytics.',
 };
 
 const SECTIONS: Array<{ title: string; body: string[] }> = [
   {
     title: 'Tentang layanan',
     body: [
-      'Fivers Social Intelligence adalah dashboard untuk melihat analitik akun sosial media Anda sendiri dari YouTube, TikTok, Instagram, dan Threads, beserta rekomendasi konten.',
+      'Fivers Social Media Analytics adalah dashboard untuk melihat analitik akun sosial media Anda sendiri dari YouTube, TikTok, Instagram, dan Threads, beserta rekomendasi konten.',
       'Dengan masuk atau menghubungkan akun, Anda menyetujui ketentuan ini.',
     ],
   },
@@ -52,7 +52,7 @@ export default function TermsPage() {
         </Link>
         <h1 className="text-3xl font-bold font-display">Ketentuan Layanan</h1>
         <p className="text-sm text-slate-600">
-          Fivers Social Intelligence · berlaku sejak 26 Desember 2026
+          Fivers Social Media Analytics · berlaku sejak 26 Desember 2026
         </p>
       </header>
 

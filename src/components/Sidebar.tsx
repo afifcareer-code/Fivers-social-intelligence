@@ -218,10 +218,10 @@ export function Sidebar({
           )}
           <div className="min-w-0">
             <div className="text-xs leading-tight font-semibold text-white truncate">
-              {user?.name || 'UripTani'}
+              {user?.name || (lang === 'id' ? 'Akun Kreator' : 'Creator Account')}
             </div>
             <div className="text-[10.5px] leading-tight text-slate-400 truncate">
-              {user?.email || '5 Platforms Ready'}
+              {user?.email || (lang === 'id' ? '5 Platform Siap' : '5 Platforms Ready')}
             </div>
           </div>
         </div>

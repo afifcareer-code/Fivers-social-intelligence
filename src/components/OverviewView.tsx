@@ -1,13 +1,15 @@
 import {
   ArrowUpRight,
+  CalendarClock,
   Eye,
   Film,
   Flame,
+  Hash,
   Sparkles,
   TrendingUp,
   Users,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type {
   AudienceWantItem,
   ContentDNASummary,
@@ -20,6 +22,11 @@ import type {
   PlatformComparisonMetric,
 } from '../types/uripTani';
 import {
+  computeFullAlgorithmSignals,
+  DAY_FULL_LABELS,
+  TIME_SLOTS,
+} from '../utils/algorithmSignals';
+import {
   formatCompactNumber,
   formatShortDate,
   platformLabel,
@@ -27,7 +34,6 @@ import {
 import { COPY, type Lang } from '../utils/i18n';
 import { AnimatedMetricNumber } from './AnimatedMetricNumber';
 import {
-  ContentPillarChart,
   PlatformComparisonBars,
   ViewsTrendChart,
 } from './Charts';
@@ -97,15 +103,28 @@ export function OverviewView({
   onNavigate,
 }: OverviewViewProps) {
   const t = COPY[lang];
+  const isId = lang === 'id';
   const [trendMode, setTrendMode] = useState<'publish' | 'gain'>('publish');
 
   const topRanked = [...items]
     .sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
     .slice(0, 5);
 
-  const questionHook = hookRows.find((h) => h.hookType === 'Question');
-  const statementHook = hookRows.find((h) => h.hookType === 'Statement');
-  const topPillar = pillarBreakdown[0];
+  const algoSignals = useMemo(() => computeFullAlgorithmSignals(items), [items]);
+  const topPlatform = useMemo(() => {
+    const connected = platformComparison.filter((p) => p.connected && p.totalViews > 0);
+    if (connected.length === 0) return null;
+    return [...connected].sort((a, b) => b.totalViews - a.totalViews)[0];
+  }, [platformComparison]);
+  const topPlatformSharePct =
+    topPlatform && kpis.totalViews > 0
+      ? Math.round((topPlatform.totalViews / kpis.totalViews) * 100)
+      : null;
+
+  const bestSlot = algoSignals.postingTimes.bestSlot;
+  const bestTimeLabel = bestSlot
+    ? `${DAY_FULL_LABELS[lang][bestSlot.dayIndex]}, ${TIME_SLOTS[bestSlot.slotIndex].range} WIB`
+    : 'N/A';
 
   const activeTrendSeries = trendMode === 'gain' ? viewGainSeries : trendSeries;
 
@@ -177,7 +196,7 @@ export function OverviewView({
                       {t.status.comingSoon}
                     </div>
                     <div className="text-[10.5px] text-slate-400">
-                      {lang === 'id' ? 'Crosspost via IG aktif' : 'Crosspost via IG'}
+                      {isId ? 'Crosspost via IG aktif' : 'Crosspost via IG'}
                     </div>
                   </div>
                 ) : isConnected && stats ? (
@@ -250,7 +269,7 @@ export function OverviewView({
             </div>
             <div className="text-2xl sm:text-[26px] font-bold font-mono-num text-slate-900 tracking-tight">
               {kpis.totalFollowerGrowth === null ? (
-                <span className="text-slate-300">—</span>
+                <span className="text-slate-400">N/A</span>
               ) : (
                 <AnimatedMetricNumber
                   value={kpis.totalFollowerGrowth}
@@ -261,8 +280,10 @@ export function OverviewView({
             </div>
             <div className="text-[11.5px] text-slate-500">
               {kpis.followerGrowthSince
-                ? `${lang === 'id' ? 'Sejak' : 'Since'} ${formatShortDate(kpis.followerGrowthSince)}`
-                : t.overview.kpiSubFollowers}
+                ? `${isId ? 'Sejak' : 'Since'} ${formatShortDate(kpis.followerGrowthSince)}`
+                : isId
+                  ? 'Butuh min. 2 hari pencatatan'
+                  : 'Needs at least 2 recorded days'}
             </div>
           </div>
 
@@ -295,7 +316,7 @@ export function OverviewView({
         </div>
       </section>
 
-      {/* 3. Plain-Language Highlight Banner */}
+      {/* 3. Real-Data Highlight Banner */}
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#090E1A] via-[#0F172A] to-[#0D2B28] text-white p-6 shadow-sm">
         <div
           aria-hidden="true"
@@ -310,45 +331,42 @@ export function OverviewView({
             <h2 className="text-lg sm:text-xl font-bold font-display text-white leading-snug tracking-tight">
               {items.length === 0
                 ? t.overview.highlightEmptyTitle
-                : topPillar
-                  ? lang === 'id'
-                    ? `Topik ${topPillar.pillar} menyumbang ${topPillar.shareOfViewsPct}% tayanganmu, paling kuat dengan pembuka ${contentDna.hook}.`
-                    : `${topPillar.pillar} topics drive ${topPillar.shareOfViewsPct}% of your views, led by ${contentDna.hook} hooks.`
+                : topPlatform && topPlatformSharePct !== null
+                  ? isId
+                    ? `${platformLabel(topPlatform.platform)} menyumbang ${topPlatformSharePct}% total tayanganmu${
+                        bestSlot ? ` · Jam terkuat: ${bestTimeLabel}` : ''
+                      }.`
+                    : `${platformLabel(topPlatform.platform)} drives ${topPlatformSharePct}% of your total views${
+                        bestSlot ? ` · Peak window: ${bestTimeLabel}` : ''
+                      }.`
                   : t.overview.highlightEmptyTitle}
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
               {items.length === 0 ? (
                 t.overview.highlightEmptyBody
-              ) : questionHook && statementHook ? (
-                lang === 'id' ? (
-                  <>
-                    Konten dengan pembuka pertanyaan rata-rata meraih{' '}
-                    <span className="font-mono-num font-semibold text-emerald-300">
-                      {formatCompactNumber(questionHook.avgViews)}
-                    </span>{' '}
-                    tayangan, dibanding kalimat pernyataan biasa di angka{' '}
-                    <span className="font-mono-num text-white">
-                      {formatCompactNumber(statementHook.avgViews)}
-                    </span>{' '}
-                    tayangan.
-                  </>
-                ) : (
-                  <>
-                    Question-led posts average{' '}
-                    <span className="font-mono-num font-semibold text-emerald-300">
-                      {formatCompactNumber(questionHook.avgViews)}
-                    </span>{' '}
-                    views, outperforming plain statements at{' '}
-                    <span className="font-mono-num text-white">
-                      {formatCompactNumber(statementHook.avgViews)}
-                    </span>{' '}
-                    views.
-                  </>
-                )
-              ) : lang === 'id' ? (
-                `Format paling konsisten berada di durasi ${contentDna.duration} (${contentDna.format}).`
               ) : (
-                `Most consistent format performs around ${contentDna.duration} (${contentDna.format}).`
+                <>
+                  {isId ? 'Format terbaik saat ini:' : 'Strongest format:'}{' '}
+                  <span className="font-semibold text-emerald-300">
+                    {algoSignals.bestFormat?.type ?? 'N/A'}
+                  </span>
+                  {algoSignals.hashtags.topHashtags.length > 0 && (
+                    <>
+                      {' '}· {isId ? 'Hashtag terkuat:' : 'Top hashtag:'}{' '}
+                      <span className="font-mono-num font-semibold text-white">
+                        {algoSignals.hashtags.topHashtags[0].tag}
+                      </span>
+                    </>
+                  )}
+                  {algoSignals.titleKeywords.topKeywords.length > 0 && (
+                    <>
+                      {' '}· {isId ? 'Keyword judul:' : 'Top keyword:'}{' '}
+                      <span className="font-semibold text-white">
+                        &ldquo;{algoSignals.titleKeywords.topKeywords[0].keyword}&rdquo;
+                      </span>
+                    </>
+                  )}
+                </>
               )}
             </p>
           </div>
@@ -356,11 +374,19 @@ export function OverviewView({
           <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-2.5">
             <button
               type="button"
-              onClick={() => onNavigate('connections-accounts')}
+              onClick={() =>
+                onNavigate(items.length === 0 ? 'connections-accounts' : 'content-dna')
+              }
               className="px-4 py-2 bg-emerald-400 text-[#090E1A] text-xs font-bold rounded-xl hover:bg-emerald-300 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{t.overview.highlightEmptyCta}</span>
+              <span>
+                {items.length === 0
+                  ? t.overview.highlightEmptyCta
+                  : isId
+                    ? 'Lihat Pola Algoritma'
+                    : 'View Algorithm Signals'}
+              </span>
             </button>
             <button
               type="button"
@@ -393,7 +419,7 @@ export function OverviewView({
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                {lang === 'id' ? 'Per Posting' : 'By Publish Date'}
+                {isId ? 'Per Posting' : 'By Publish Date'}
               </button>
               <button
                 type="button"
@@ -404,7 +430,7 @@ export function OverviewView({
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                {lang === 'id' ? 'Kenaikan Harian' : 'Daily Gain'}
+                {isId ? 'Kenaikan Harian' : 'Daily Gain'}
               </button>
             </div>
           </div>
@@ -434,17 +460,78 @@ export function OverviewView({
       {/* 5. Content & Audience Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-4 studio-card p-5 space-y-4">
-          <div>
-            <h3 className="text-base font-bold font-display text-slate-900">
-              {lang === 'id' ? 'Distribusi Topik' : 'Topic Breakdown'}
-            </h3>
-            <p className="text-xs text-slate-500">
-              {lang === 'id'
-                ? 'Porsi tayangan berdasarkan kategori konten'
-                : 'Share of views by content topic'}
-            </p>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold font-display text-slate-900">
+                {isId ? 'Sinyal Algoritma Cepat' : 'Quick Algorithm Signals'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {isId
+                  ? 'Panduan cepat untuk konten berikutnya'
+                  : 'Quick cheat-sheet for your next post'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('content-dna')}
+              className="text-xs font-semibold text-emerald-600 hover:underline whitespace-nowrap"
+            >
+              {t.overview.viewDetail}
+            </button>
           </div>
-          <ContentPillarChart pillars={pillarBreakdown} lang={lang} />
+
+          <div className="space-y-2.5 text-xs">
+            <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 flex items-center justify-between gap-2">
+              <span className="text-slate-500 inline-flex items-center gap-1.5">
+                <CalendarClock className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{isId ? 'Jam Terbaik' : 'Best Time'}</span>
+              </span>
+              <span className="font-semibold text-slate-900 text-right">{bestTimeLabel}</span>
+            </div>
+
+            <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 flex items-center justify-between gap-2">
+              <span className="text-slate-500 inline-flex items-center gap-1.5">
+                <Film className="w-3.5 h-3.5 text-sky-600" />
+                <span>{isId ? 'Format & Durasi' : 'Format & Length'}</span>
+              </span>
+              <span className="font-semibold text-slate-900 text-right">
+                {algoSignals.bestFormat?.type ?? 'N/A'}
+                {algoSignals.duration.bestBucket ? ` · ${algoSignals.duration.bestBucket.id}` : ''}
+              </span>
+            </div>
+
+            <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 space-y-1.5">
+              <div className="text-slate-500 inline-flex items-center gap-1.5">
+                <Hash className="w-3.5 h-3.5 text-pink-500" />
+                <span>{isId ? 'Top Hashtag' : 'Top Hashtags'}</span>
+              </div>
+              {algoSignals.hashtags.topHashtags.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {algoSignals.hashtags.topHashtags.slice(0, 4).map((h) => (
+                    <span
+                      key={h.tag}
+                      className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-800"
+                    >
+                      {h.tag}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-slate-400 font-mono-num">N/A</div>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 flex items-center justify-between gap-2">
+              <span className="text-slate-500">
+                {isId ? 'Ritme Upload' : 'Upload Cadence'}
+              </span>
+              <span className="font-mono-num font-bold text-emerald-700">
+                {algoSignals.postingTimes.cadencePerWeek !== null
+                  ? `${algoSignals.postingTimes.cadencePerWeek}x / ${isId ? 'minggu' : 'week'}`
+                  : 'N/A'}
+              </span>
+            </div>
+          </div>
         </div>
 
         <div className="lg:col-span-5 studio-card p-5 space-y-4">

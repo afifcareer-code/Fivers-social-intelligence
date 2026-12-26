@@ -13,6 +13,7 @@ export type ConnectionStatus = 'connected' | 'disconnected' | 'error' | 'token_e
 export type TimeframeFilter = '7d' | '30d' | '90d' | 'all';
 
 export type ContentSortField =
+  | 'publishedAt'
   | 'views'
   | 'engagementRate'
   | 'shares'

@@ -30,7 +30,9 @@ import {
   formatShortDate,
   platformLabel,
 } from '../utils/formatters';
+import { computeMedianViews, getOutlierMultiplier } from '../utils/algorithmSignals';
 import { COPY, type Lang } from '../utils/i18n';
+import { AlgorithmSignalsPanel } from './AlgorithmSignalsPanel';
 import { PlatformComparisonBars } from './Charts';
 
 const PLATFORM_THEME: Record<
@@ -338,9 +340,9 @@ export function CrossPlatformView({
               <article key={group.groupId} className="studio-card p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1">
-                    <div className="text-xs text-slate-500">
-                      {group.topic} · Hook: {group.hookType}
-                    </div>
+                    {group.topic && group.topic !== 'General' && (
+                      <div className="text-xs text-slate-500">{group.topic}</div>
+                    )}
                     <h3 className="text-base font-bold font-display text-slate-900">
                       {group.canonicalTitle}
                     </h3>
@@ -415,7 +417,7 @@ interface PlatformDetailViewProps {
   onGoConnections: () => void;
 }
 
-type PlatformSubPage = 'overview' | 'engagement' | 'content' | 'audience';
+type PlatformSubPage = 'overview' | 'algorithm' | 'engagement' | 'content' | 'audience';
 type ContentSortKey = 'views' | 'newest' | 'engagement' | 'comments' | 'shares';
 
 export function PlatformDetailView({
@@ -597,8 +599,11 @@ export function PlatformDetailView({
     { label: isId ? 'Teks Komentar' : 'Comment Threads', available: platComments.length > 0 },
   ];
 
+  const platMedian = computeMedianViews(platItems);
+
   const subTabs: Array<{ id: PlatformSubPage; label: string }> = [
     { id: 'overview', label: isId ? 'Ringkasan' : 'Overview' },
+    { id: 'algorithm', label: isId ? 'Pola Algoritma' : 'Algorithm Signals' },
     { id: 'engagement', label: isId ? 'Interaksi' : 'Engagement' },
     { id: 'content', label: `${isId ? 'Konten' : 'Content'} (${platItems.length})` },
     { id: 'audience', label: isId ? 'Pemirsa' : 'Audience' },
@@ -922,52 +927,72 @@ export function PlatformDetailView({
               <p className="text-xs text-slate-500 py-4">{t.overview.noPostsYet}</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {sortedByViews.slice(0, 6).map((item, idx) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectContent(item)}
-                    className="text-left border border-slate-200/80 rounded-xl p-3 hover:border-emerald-300 hover:bg-slate-50/70 transition-all flex items-start gap-3"
-                  >
-                    <div className="relative shrink-0">
-                      {item.thumbnailUrl ? (
-                        <img
-                          src={item.thumbnailUrl}
-                          alt={item.title}
-                          referrerPolicy="no-referrer"
-                          className="w-16 h-14 object-cover rounded-lg bg-slate-100"
-                        />
-                      ) : (
-                        <div className="w-16 h-14 rounded-lg bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-400">
-                          #{idx + 1}
-                        </div>
-                      )}
-                      <span className="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
-                        {idx + 1}
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-xs font-semibold text-slate-900 line-clamp-2">
-                        {item.title}
-                      </div>
-                      <div className="text-[11px] font-mono-num text-slate-500">
-                        {formatCompactNumber(item.views)} {t.overview.viewsLabel} ·{' '}
-                        <span className="text-emerald-600 font-semibold">
-                          {formatPercent(item.engagementRate, 1)}
+                {sortedByViews.slice(0, 6).map((item, idx) => {
+                  const mult = getOutlierMultiplier(item.views, platMedian, platItems.length);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectContent(item)}
+                      className="text-left border border-slate-200/80 rounded-xl p-3 hover:border-emerald-300 hover:bg-slate-50/70 transition-all flex items-start gap-3"
+                    >
+                      <div className="relative shrink-0">
+                        {item.thumbnailUrl ? (
+                          <img
+                            src={item.thumbnailUrl}
+                            alt={item.title}
+                            referrerPolicy="no-referrer"
+                            className="w-16 h-14 object-cover rounded-lg bg-slate-100"
+                          />
+                        ) : (
+                          <div className="w-16 h-14 rounded-lg bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-400">
+                            #{idx + 1}
+                          </div>
+                        )}
+                        <span className="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center">
+                          {idx + 1}
                         </span>
                       </div>
-                      <div className="text-[10.5px] font-mono-num text-slate-400">
-                        ♥ {formatCompactNumber(item.likes)} · 💬{' '}
-                        {formatCompactNumber(item.comments)} · ↗{' '}
-                        {item.shares !== null ? formatCompactNumber(item.shares) : 'N/A'}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="text-xs font-semibold text-slate-900 line-clamp-2">
+                            {item.title}
+                          </div>
+                          {mult !== null && mult >= 1.8 && (
+                            <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {mult}×
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-mono-num text-slate-500">
+                          {formatCompactNumber(item.views)} {t.overview.viewsLabel} ·{' '}
+                          <span className="text-emerald-600 font-semibold">
+                            {formatPercent(item.engagementRate, 1)}
+                          </span>
+                        </div>
+                        <div className="text-[10.5px] font-mono-num text-slate-400">
+                          ♥ {formatCompactNumber(item.likes)} · 💬{' '}
+                          {formatCompactNumber(item.comments)} · ↗{' '}
+                          {item.shares !== null ? formatCompactNumber(item.shares) : 'N/A'}
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>
         </div>
+      )}
+
+      {/* SUB-PAGE 2: POLA ALGORITMA */}
+      {subTab === 'algorithm' && (
+        <AlgorithmSignalsPanel
+          items={platItems}
+          platform={platform}
+          lang={lang}
+          mode="full"
+        />
       )}
 
       {/* SUB-PAGE 2: INTERAKSI (ENGAGEMENT) */}

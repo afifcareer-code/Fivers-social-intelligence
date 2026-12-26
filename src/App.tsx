@@ -1249,18 +1249,26 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
             <UnderperformingView
               lang={lang}
               underperformers={underperformers}
+              allItems={activeContent}
               onSelectContent={setSelectedContent}
             />
           )}
 
-          {activeRoute === 'content-dna' && <ContentDNAView lang={lang} dna={contentDna} />}
+          {activeRoute === 'content-dna' && (
+            <ContentDNAView lang={lang} dna={contentDna} items={activeContent} />
+          )}
 
           {activeRoute === 'content-hooks' && (
-            <HookIntelligenceView lang={lang} hooks={hookRows} />
+            <HookIntelligenceView lang={lang} hooks={hookRows} items={activeContent} />
           )}
 
           {activeRoute === 'audience-comments' && (
-            <CommentsFeedView lang={lang} comments={activeComments} />
+            <CommentsFeedView
+              lang={lang}
+              comments={activeComments}
+              items={activeContent}
+              onSelectContent={setSelectedContent}
+            />
           )}
 
           {activeRoute === 'audience-topics' && (
@@ -1361,6 +1369,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
       <ContentDetailModal
         lang={lang}
         item={selectedContent}
+        allItems={activeContent}
         comments={activeComments}
         onClose={() => setSelectedContent(null)}
         onUpdateAnalysis={handleUpdateContentAnalysis}

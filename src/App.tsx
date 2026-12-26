@@ -1334,6 +1334,10 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               lang={lang}
               dataMode={dataMode}
               userEmail={user?.email ?? null}
+              autoSyncEnabled={autoSyncEnabled}
+              lastSyncedLabel={syncFreshness.label}
+              onToggleAutoSync={() => setAutoSyncEnabled((v) => !v)}
+              onChangeLang={handleChangeLang}
               onChangeDataMode={handleChangeDataMode}
               onSignOut={handleSignOut}
             />

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SessionUser } from '../types/uripTani';
+import { AI_ENABLED } from '../utils/features';
 import { COPY, type Lang } from '../utils/i18n';
 
 export type NavRoute =
@@ -95,7 +96,9 @@ export function Sidebar({
       label: t.nav.audience,
       icon: <MessageSquareHeart className="w-4 h-4" />,
     },
-    { key: 'ai', route: 'ai-analyst', label: t.nav.ai, icon: <Sparkles className="w-4 h-4" /> },
+    ...(AI_ENABLED
+      ? [{ key: 'ai' as const, route: 'ai-analyst' as const, label: t.nav.ai, icon: <Sparkles className="w-4 h-4" /> }]
+      : []),
   ];
 
   const workspaceItems: Array<{

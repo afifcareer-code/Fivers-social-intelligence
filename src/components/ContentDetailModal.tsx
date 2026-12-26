@@ -8,6 +8,7 @@ import {
   formatShortDate,
   platformLabel,
 } from '../utils/formatters';
+import { AI_ENABLED } from '../utils/features';
 import type { Lang } from '../utils/i18n';
 
 interface ContentDetailModalProps {
@@ -301,29 +302,33 @@ export function ContentDetailModal({
                 <div className="text-xs text-slate-500">{item.hashtags.join(' ')}</div>
               )}
 
-              <div className="pt-2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={analyzing}
-                  onClick={() => void handleRunGeminiAnalysis(false)}
-                  className="px-3 py-1.5 text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-200/70 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${analyzing ? 'animate-spin' : ''}`} />
-                  <span>{isId ? 'Cek Analisis Tersimpan' : 'Verify Cached Analysis'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={analyzing}
-                  onClick={() => void handleRunGeminiAnalysis(true)}
-                  className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-60 transition-colors"
-                >
-                  {isId ? 'Analisis Ulang AI' : 'Re-analyze (v1.3)'}
-                </button>
-              </div>
-              {analysisStatusNote && (
-                <p className="text-xs text-emerald-700">{analysisStatusNote}</p>
+              {AI_ENABLED && (
+                <>
+                  <div className="pt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={analyzing}
+                      onClick={() => void handleRunGeminiAnalysis(false)}
+                      className="px-3 py-1.5 text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-200/70 disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${analyzing ? 'animate-spin' : ''}`} />
+                      <span>{isId ? 'Cek Analisis Tersimpan' : 'Verify Cached Analysis'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={analyzing}
+                      onClick={() => void handleRunGeminiAnalysis(true)}
+                      className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+                    >
+                      {isId ? 'Analisis Ulang AI' : 'Re-analyze (v1.3)'}
+                    </button>
+                  </div>
+                  {analysisStatusNote && (
+                    <p className="text-xs text-emerald-700">{analysisStatusNote}</p>
+                  )}
+                  {analysisError && <p className="text-xs text-rose-600">{analysisError}</p>}
+                </>
               )}
-              {analysisError && <p className="text-xs text-rose-600">{analysisError}</p>}
             </div>
           </div>
 
@@ -356,7 +361,7 @@ export function ContentDetailModal({
           </section>
 
           {/* Content Analysis & AI Verdict */}
-          {item.analysis && (
+          {AI_ENABLED && item.analysis && (
             <>
               <section className="studio-card p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

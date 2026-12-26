@@ -70,7 +70,7 @@ import {
   mergeFollowerHistory,
   recordFollowerSnapshots,
 } from './utils/analyticsEngine';
-import { CSV_IMPORT_ENABLED } from './utils/features';
+import { AI_ENABLED, CSV_IMPORT_ENABLED } from './utils/features';
 import { platformLabel } from './utils/formatters';
 import {
   formatSyncFreshness,
@@ -1017,7 +1017,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
             { id: 'audience-topics', label: t.subTabs.audienceTopics },
             { id: 'audience-questions', label: t.subTabs.audienceQuestions },
           ]
-        : activeRoute.startsWith('ai-')
+        : AI_ENABLED && activeRoute.startsWith('ai-')
           ? [
               { id: 'ai-analyst', label: t.subTabs.aiAnalyst },
               { id: 'ai-insights', label: t.subTabs.aiInsights },
@@ -1258,11 +1258,11 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
             <AudienceQuestionsView
               lang={lang}
               audienceWants={audienceWants}
-              onOpenStrategy={() => setActiveRoute('ai-strategy')}
+              onOpenStrategy={AI_ENABLED ? () => setActiveRoute('ai-strategy') : undefined}
             />
           )}
 
-          {activeRoute === 'ai-analyst' && (
+          {AI_ENABLED && activeRoute === 'ai-analyst' && (
             <AiAnalystView
               lang={lang}
               messages={analystMessages}
@@ -1271,7 +1271,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
             />
           )}
 
-          {activeRoute === 'ai-insights' && (
+          {AI_ENABLED && activeRoute === 'ai-insights' && (
             <InsightsView
               lang={lang}
               hooks={hookRows}
@@ -1282,9 +1282,11 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
             />
           )}
 
-          {activeRoute === 'ai-gaps' && <ContentGapsView lang={lang} gaps={contentGaps} />}
+          {AI_ENABLED && activeRoute === 'ai-gaps' && (
+            <ContentGapsView lang={lang} gaps={contentGaps} />
+          )}
 
-          {activeRoute === 'ai-strategy' && (
+          {AI_ENABLED && activeRoute === 'ai-strategy' && (
             <StrategyGeneratorView
               lang={lang}
               strategy={strategyPlan}

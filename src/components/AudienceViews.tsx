@@ -208,7 +208,7 @@ export function AudienceQuestionsView({
   lang = 'id',
 }: {
   audienceWants: AudienceWantItem[];
-  onOpenStrategy: () => void;
+  onOpenStrategy?: () => void;
   lang?: Lang;
 }) {
   return (
@@ -226,13 +226,15 @@ export function AudienceQuestionsView({
               : 'What Your Audience Repeatedly Asks'}
           </h2>
         </div>
-        <button
-          type="button"
-          onClick={onOpenStrategy}
-          className="px-4 py-2 bg-emerald-400 text-[#090E1A] text-xs font-bold rounded-xl hover:bg-emerald-300 transition-colors"
-        >
-          {lang === 'id' ? 'Jadikan Rencana 7 Hari' : 'Turn Into 7-Day Plan'}
-        </button>
+        {onOpenStrategy && (
+          <button
+            type="button"
+            onClick={onOpenStrategy}
+            className="px-4 py-2 bg-emerald-400 text-[#090E1A] text-xs font-bold rounded-xl hover:bg-emerald-300 transition-colors"
+          >
+            {lang === 'id' ? 'Jadikan Rencana 7 Hari' : 'Turn Into 7-Day Plan'}
+          </button>
+        )}
       </section>
 
       <section className="studio-card divide-y divide-slate-100">

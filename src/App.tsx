@@ -1179,6 +1179,8 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               platform="tiktok"
               account={accounts.find((a) => a.platform === 'tiktok')}
               items={activeContent}
+              comments={activeComments}
+              followerHistory={followerHistory}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}
             />
@@ -1190,6 +1192,8 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               platform="instagram"
               account={accounts.find((a) => a.platform === 'instagram')}
               items={activeContent}
+              comments={activeComments}
+              followerHistory={followerHistory}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}
             />
@@ -1201,6 +1205,8 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               platform="threads"
               account={accounts.find((a) => a.platform === 'threads')}
               items={activeContent}
+              comments={activeComments}
+              followerHistory={followerHistory}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}
             />
@@ -1212,6 +1218,8 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               platform="youtube"
               account={accounts.find((a) => a.platform === 'youtube')}
               items={activeContent}
+              comments={activeComments}
+              followerHistory={followerHistory}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}
             />

@@ -273,8 +273,8 @@ export function SocialAccountsView({
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {isId
-                ? 'Catatan kapan data konten dan performa terakhir kali diperbarui.'
-                : 'Log of when your posts and performance numbers were last refreshed.'}
+                ? 'Status pembaruan terbaru untuk setiap platform.'
+                : 'Latest data refresh status for each connected platform.'}
             </p>
           </div>
           <button
@@ -295,45 +295,127 @@ export function SocialAccountsView({
             </span>
           </button>
         </div>
-        {syncLogs.length === 0 ? (
-          <div className="px-5 py-6 text-xs text-slate-500">
-            {isId
-              ? 'Belum ada riwayat pembaruan. Hubungkan akun sosial media di atas lalu klik Perbarui Semua Akun.'
-              : 'No refresh history yet. Connect a social account above and click Refresh All Accounts.'}
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {syncLogs.map((log) => (
-              <div
-                key={log.id}
-                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3.5">
+          {(
+            [
+              { id: 'tiktok', dot: 'bg-cyan-500' },
+              { id: 'instagram', dot: 'bg-pink-500' },
+              { id: 'youtube', dot: 'bg-red-500' },
+              { id: 'threads', dot: 'bg-slate-800' },
+            ] as const
+          ).map(({ id, dot }) => {
+            const platLogs = syncLogs.filter((l) => l.platform === id);
+            const latest = platLogs[0];
+            const diag = diagnostics?.platforms.find((d) => d.platform === id);
+            const isConnected = Boolean(diag?.oauthConnected);
+            const isSyncingThis = syncingPlatform === id;
+
+            return (
+              <article
+                key={id}
+                className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 flex flex-col justify-between gap-3"
               >
-                <div className="space-y-0.5">
-                  <div className="font-semibold text-slate-900">
-                    {platformLabel(log.platform)} ·{' '}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <span className={`w-2 h-2 rounded-full ${dot}`} />
+                      <span>{platformLabel(id)}</span>
+                    </div>
                     <span
-                      className={
-                        log.status === 'error' ? 'text-rose-600' : 'text-emerald-600'
-                      }
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        latest
+                          ? latest.status === 'error'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-white text-slate-500 border-slate-200'
+                      }`}
                     >
-                      {log.status === 'synced'
-                        ? isId
-                          ? 'Berhasil'
-                          : 'Updated'
+                      {latest
+                        ? latest.status === 'error'
+                          ? isId
+                            ? 'Gagal'
+                            : 'Failed'
+                          : isId
+                            ? 'Berhasil'
+                            : 'Updated'
                         : isId
-                          ? 'Gagal'
-                          : log.status}
+                          ? 'Belum Ada'
+                          : 'No Logs'}
                     </span>
                   </div>
-                  <div className="text-slate-500">{log.message}</div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/60">
+                    <div>
+                      <div className="text-[10px] text-slate-500">
+                        {isId ? 'Konten' : 'Posts'}
+                      </div>
+                      <div className="text-base font-bold font-mono-num text-slate-900">
+                        {latest ? latest.itemsSynced : 'N/A'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500">
+                        {isId ? 'Riwayat' : 'Runs'}
+                      </div>
+                      <div className="text-base font-bold font-mono-num text-slate-900">
+                        {platLogs.length}x
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-slate-500 leading-snug line-clamp-2 min-h-[2rem]">
+                    {latest
+                      ? latest.message
+                      : isId
+                        ? 'Belum ada pembaruan data untuk platform ini.'
+                        : 'No data refresh recorded for this platform yet.'}
+                  </div>
                 </div>
-                <div className="font-mono-num text-slate-500 whitespace-nowrap">
-                  {log.itemsSynced} {isId ? 'konten' : 'posts'} · {log.syncedAt}
+
+                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono-num text-slate-400 truncate">
+                    {latest ? latest.syncedAt : '—'}
+                  </span>
+                  {isConnected && onSyncPlatform && (
+                    <button
+                      type="button"
+                      disabled={isSyncingThis || syncing}
+                      onClick={() => onSyncPlatform(id)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10.5px] font-semibold text-slate-700 hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-50 inline-flex items-center gap-1 transition-colors shrink-0"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${isSyncingThis ? 'animate-spin' : ''}`} />
+                      <span>{isId ? 'Perbarui' : 'Refresh'}</span>
+                    </button>
+                  )}
                 </div>
+              </article>
+            );
+          })}
+
+          {/* Facebook Coming Soon card */}
+          <article className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/30 p-4 flex flex-col justify-between gap-3">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <span className="w-2 h-2 rounded-full bg-blue-500" />
+                  <span>Facebook</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                  {isId ? 'Segera Hadir' : 'Coming Soon'}
+                </span>
               </div>
-            ))}
-          </div>
-        )}
+              <div className="text-[11px] text-slate-500 leading-snug">
+                {isId
+                  ? 'Sinkronisasi langsung Halaman Facebook sedang disiapkan.'
+                  : 'Direct Facebook Page refresh is coming soon.'}
+              </div>
+            </div>
+            <div className="pt-2 border-t border-slate-200/60 text-[10px] font-mono-num text-slate-400">
+              N/A
+            </div>
+          </article>
+        </div>
       </section>
 
       {/* Collapsed Admin/Developer Setup Guide (hidden by default for non-IT users) */}

@@ -22,13 +22,17 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'UripTani Social Intelligence',
+  title: 'Fivers Social Media Analytics',
   description:
-    'AI-powered cross-platform social media analytics and content intelligence for UripTani across TikTok, Instagram, Threads, and YouTube.',
+    'Cross-platform social media analytics dashboard for creators across TikTok, Instagram, YouTube, Threads, and Facebook.',
+  icons: {
+    icon: '/favicon.png',
+    apple: '/apple-icon.png',
+  },
   openGraph: {
-    title: 'UripTani Social Intelligence',
+    title: 'Fivers Social Media Analytics',
     description:
-      'AI-powered cross-platform social media analytics and content intelligence for UripTani across TikTok, Instagram, Threads, and YouTube.',
+      'Cross-platform social media analytics dashboard for creators across TikTok, Instagram, YouTube, Threads, and Facebook.',
     type: 'website',
   },
   twitter: {

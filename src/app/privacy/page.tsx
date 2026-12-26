@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'Kebijakan Privasi · Fivers Social Intelligence',
-  description: 'Data apa yang dibaca Fivers Social Intelligence, untuk apa, dan cara menghapusnya.',
+  title: 'Kebijakan Privasi · Fivers Social Media Analytics',
+  description: 'Data apa yang dibaca Fivers Social Media Analytics, untuk apa, dan cara menghapusnya.',
 };
 
 const SECTIONS: Array<{ title: string; body: string[] }> = [
@@ -67,7 +67,7 @@ export default function PrivacyPage() {
         </Link>
         <h1 className="text-3xl font-bold font-display">Kebijakan Privasi</h1>
         <p className="text-sm text-slate-600">
-          Fivers Social Intelligence · berlaku sejak 26 Desember 2026
+          Fivers Social Media Analytics · berlaku sejak 26 Desember 2026
         </p>
       </header>
 

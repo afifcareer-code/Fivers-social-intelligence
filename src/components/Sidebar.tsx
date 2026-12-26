@@ -1,5 +1,4 @@
 import {
-  Activity,
   BarChart3,
   Film,
   Home,
@@ -125,15 +124,17 @@ export function Sidebar({
       {/* Brand Header */}
       <div className="px-4 py-4 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-400 flex items-center justify-center shadow-sm shrink-0">
-            <Activity className="w-4 h-4 text-[#090E1A] stroke-[2.75]" />
-          </div>
+          <img
+            src="/favicon.png"
+            alt="Fivers Social Media Analytics"
+            className="w-8 h-8 rounded-xl shadow-sm shrink-0 object-cover ring-1 ring-white/10"
+          />
           <div className="min-w-0">
-            <div className="text-[14px] leading-tight font-bold font-display tracking-tight text-white truncate">
-              Fivers Intel
+            <div className="text-[13px] leading-tight font-bold font-display tracking-tight text-white truncate">
+              Fivers
             </div>
-            <div className="text-[11px] leading-tight text-slate-400 truncate">
-              {t.brandSub}
+            <div className="text-[10.5px] leading-tight text-emerald-300/90 font-medium truncate">
+              Social Media Analytics
             </div>
           </div>
         </div>

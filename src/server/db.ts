@@ -69,6 +69,15 @@ const SCHEMA = [
     PRIMARY KEY (platform, account_id, day),
     FOREIGN KEY (platform, account_id) REFERENCES live_accounts
   )`,
+  `CREATE TABLE IF NOT EXISTS live_account_insights (
+    platform TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    day DATE NOT NULL,
+    metrics JSONB NOT NULL DEFAULT '{}',
+    breakdowns JSONB NOT NULL DEFAULT '{}',
+    PRIMARY KEY (platform, account_id, day),
+    FOREIGN KEY (platform, account_id) REFERENCES live_accounts
+  )`,
   `CREATE TABLE IF NOT EXISTS live_strategies (
     id UUID PRIMARY KEY,
     workspace_id UUID NOT NULL,

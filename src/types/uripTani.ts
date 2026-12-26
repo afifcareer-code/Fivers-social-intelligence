@@ -132,6 +132,10 @@ export interface ContentItem {
 
   reach: number | null;
   impressions: number | null;
+  facebookViews?: number | null; // Instagram media also shown on Facebook
+  skipRate?: number; // Instagram Reels: percentage who left within 3 seconds
+  retentionCurve?: RetentionPoint[]; // YouTube: share of viewers still watching
+  trafficSources?: BreakdownRow[]; // YouTube: where the views came from
 
   watchTime: number | null; // total seconds
   averageWatchDuration: number | null; // seconds
@@ -317,7 +321,26 @@ export interface ViewGainPoint {
 }
 
 /** Everything the database holds for one workspace. */
+export interface RetentionPoint {
+  at: number; // position in the video, 0-1
+  ratio: number; // viewers watching at that position, relative to all views
+}
+
+export interface BreakdownRow {
+  label: string;
+  value: number;
+}
+
+/** What a platform reports about the account itself on one day. */
+export interface AccountInsightDay {
+  platform: Platform;
+  date: string;
+  metrics: Record<string, number>;
+  breakdowns: Record<string, BreakdownRow[]>;
+}
+
 export interface LiveWorkspaceSnapshot {
+  accountInsights: AccountInsightDay[];
   accounts: SocialAccount[];
   items: ContentItem[];
   comments: AudienceComment[];

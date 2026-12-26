@@ -6,6 +6,13 @@ import type {
   SocialAccount,
 } from '../types/uripTani';
 import { assignCrossPlatformGroups, computeEngagementRate } from '../utils/analyticsEngine';
+import {
+  fetchInstagramAccountInsights,
+  fetchThreadsAccountInsights,
+  fetchYouTubeChannelInsights,
+  fetchYouTubeVideoInsights,
+  type AccountInsight,
+} from './platformInsights';
 import { META_GRAPH_VERSION } from './oauthRegistry';
 
 export function formatWibDateTime(date: Date): string {
@@ -232,6 +239,7 @@ export interface LiveFetchResult {
   account: SocialAccount;
   items: ContentItem[];
   comments: AudienceComment[];
+  accountInsights?: AccountInsight[];
   message: string;
 }
 
@@ -567,6 +575,16 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
   });
 
   const commentsList = commentBatches.flat();
+
+  // Retention and traffic take two reports per video, so only the newest ones get them.
+  if (ytAnalytics.analyticsActive) {
+    await mapWithConcurrency(items.slice(0, 20), 3, async (item) => {
+      Object.assign(item, await fetchYouTubeVideoInsights(accessToken, item.platformContentId, now));
+    });
+  }
+  const accountInsights = ytAnalytics.analyticsActive
+    ? await fetchYouTubeChannelInsights(accessToken, now)
+    : [];
   const analyticsBadge = ytAnalytics.analyticsActive
     ? ' (including YouTube Analytics retention & subscriber metrics)'
     : '';
@@ -575,6 +593,7 @@ export async function fetchYouTubeLiveSnapshot(accessToken: string): Promise<Liv
     account,
     items,
     comments: commentsList,
+    accountInsights,
     message: `Fetched ${items.length} videos${analyticsBadge} and ${commentsList.length} comments from YouTube (${handle}).${commentsRefused ? ' Sebagian komentar tidak bisa dibaca: isi YOUTUBE_API_KEY di server.' : ''}`,
   };
 }
@@ -961,6 +980,43 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
       // Insights metric unavailable for certain legacy media
     }
 
+    // Plays on Facebook of media shared from Instagram. Meta rejects the call for media that
+    // was never shared there, so it is asked for on its own.
+    let facebookViews: number | undefined;
+    try {
+      const fbResp = await fetch(
+        `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(m.id)}/insights?metric=facebook_views&access_token=${encodeURIComponent(accessToken)}`
+      );
+      const fbJson = (await fbResp.json()) as {
+        data?: Array<{ values?: Array<{ value?: number }> }>;
+        error?: { message?: string };
+      };
+      const val = fbJson.data?.[0]?.values?.[0]?.value;
+      if (typeof val === 'number') facebookViews = val;
+      else if (fbJson.error) console.warn(`facebook_views ${m.id}: ${fbJson.error.message}`);
+    } catch {
+      // Keep the post without Facebook plays
+    }
+
+    // Reels only, and still marked "in development" by Meta, so it is also asked for on its own.
+    let skipRate: number | undefined;
+    if (m.media_product_type === 'REELS') {
+      try {
+        const skipResp = await fetch(
+          `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(m.id)}/insights?metric=reels_skip_rate&access_token=${encodeURIComponent(accessToken)}`
+        );
+        const skipJson = (await skipResp.json()) as {
+          data?: Array<{ values?: Array<{ value?: number }> }>;
+          error?: { message?: string };
+        };
+        const val = skipJson.data?.[0]?.values?.[0]?.value;
+        if (typeof val === 'number') skipRate = Number(val.toFixed(1));
+        else if (skipJson.error) console.warn(`reels_skip_rate ${m.id}: ${skipJson.error.message}`);
+      } catch {
+        // Keep the post without a skip rate
+      }
+    }
+
     const caption = m.caption || '';
     const title =
       caption.split('\n')[0]?.slice(0, 80) ||
@@ -1001,6 +1057,8 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
       saves,
       reach,
       impressions: null,
+      facebookViews,
+      skipRate,
       watchTime,
       averageWatchDuration,
       retentionRate: null,
@@ -1107,11 +1165,18 @@ export async function fetchInstagramLiveSnapshot(accessToken: string): Promise<L
   });
 
   const commentsList = commentBatches.flat();
+  const accountInsights = await fetchInstagramAccountInsights(
+    `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(ig.id)}`,
+    accessToken,
+    account.followers,
+    now
+  );
 
   return {
     account,
     items,
     comments: commentsList,
+    accountInsights,
     message: `Fetched ${items.length} real media posts and ${commentsList.length} comments from Instagram (${handle}).`,
   };
 }
@@ -1282,11 +1347,13 @@ export async function fetchThreadsLiveSnapshot(accessToken: string): Promise<Liv
     fetchThreadsReplies(item, token, now)
   );
   const comments = commentBatches.flat();
+  const accountInsights = await fetchThreadsAccountInsights(THREADS_API, token, followers, now);
 
   return {
     account,
     items,
     comments,
+    accountInsights,
     message: `Fetched ${items.length} posts and ${comments.length} replies from Threads (${handle}).`,
   };
 }

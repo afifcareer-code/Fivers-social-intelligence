@@ -110,6 +110,10 @@ export function OverviewView({
     .sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
     .slice(0, 5);
 
+  const facebookFromIg = items.filter(
+    (i) => i.platform === 'instagram' && typeof i.facebookViews === 'number'
+  );
+  const facebookViewsTotal = facebookFromIg.reduce((sum, i) => sum + (i.facebookViews ?? 0), 0);
   const algoSignals = useMemo(() => computeFullAlgorithmSignals(items), [items]);
   const topPlatform = useMemo(() => {
     const connected = platformComparison.filter((p) => p.connected && p.totalViews > 0);
@@ -190,7 +194,16 @@ export function OverviewView({
                   />
                 </div>
 
-                {meta.isComingSoon ? (
+                {meta.isComingSoon && facebookFromIg.length > 0 ? (
+                  <div className="space-y-0.5">
+                    <div className="text-lg font-bold font-mono-num text-slate-900 leading-tight">
+                      {formatCompactNumber(facebookViewsTotal)}
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 truncate">
+                      {isId ? 'Tayangan dari share IG' : 'Views from IG shares'}
+                    </div>
+                  </div>
+                ) : meta.isComingSoon ? (
                   <div className="space-y-0.5">
                     <div className="text-[11px] font-semibold text-blue-600">
                       {t.status.comingSoon}

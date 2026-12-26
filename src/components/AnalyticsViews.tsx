@@ -14,7 +14,9 @@ import {
   Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { AccountInsightsPanel } from './AccountInsightsPanel';
 import type {
+  AccountInsightDay,
   AudienceComment,
   ContentItem,
   CrossPlatformGroup,
@@ -413,6 +415,7 @@ interface PlatformDetailViewProps {
   items: ContentItem[];
   comments?: AudienceComment[];
   followerHistory?: FollowerSnapshot[];
+  accountInsights?: AccountInsightDay[];
   onSelectContent: (item: ContentItem) => void;
   onGoConnections: () => void;
 }
@@ -427,6 +430,7 @@ export function PlatformDetailView({
   items,
   comments = [],
   followerHistory = [],
+  accountInsights = [],
   onSelectContent,
   onGoConnections,
 }: PlatformDetailViewProps) {
@@ -761,6 +765,14 @@ export function PlatformDetailView({
       </section>
 
       {/* SUB-PAGE 1: RINGKASAN (OVERVIEW) */}
+      {(subTab === 'overview' || subTab === 'audience') && (
+        <AccountInsightsPanel
+          platform={platform}
+          insights={accountInsights}
+          followers={account.followers}
+          lang={lang}
+        />
+      )}
       {subTab === 'overview' && (
         <div className="space-y-5">
           {/* Trend Chart */}

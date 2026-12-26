@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type {
+  AccountInsightDay,
   AudienceComment,
   ContentItem,
   FollowerSnapshot,
@@ -16,6 +17,7 @@ import { decryptPayload, encryptPayload, type PlatformTokenBundle } from './oaut
 
 const SNAPSHOT_COMMENT_LIMIT = 500;
 const VIEW_GAIN_DAYS = 90;
+const INSIGHT_DAYS = 93; // the current month and the two before it
 
 function wibDay(date: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date);
@@ -109,6 +111,18 @@ export async function saveSyncResult(
     );
   }
 
+  if (result.accountInsights?.length) {
+    await query(
+      `INSERT INTO live_account_insights (platform, account_id, day, metrics, breakdowns)
+       SELECT $1, $2, r.date, r.metrics, r.breakdowns
+       FROM jsonb_to_recordset($3::jsonb) AS r(date DATE, metrics JSONB, breakdowns JSONB)
+       ON CONFLICT (platform, account_id, day) DO UPDATE
+         SET metrics = live_account_insights.metrics || EXCLUDED.metrics,
+             breakdowns = live_account_insights.breakdowns || EXCLUDED.breakdowns`,
+      [platform, accountId, JSON.stringify(uniqueBy(result.accountInsights, (d) => d.date))]
+    );
+  }
+
   if (items.length > 0) {
     const rows = items.map((item) => ({
       content_id: item.platformContentId,
@@ -121,7 +135,13 @@ export async function saveSyncResult(
        FROM jsonb_to_recordset($3::jsonb) AS r(content_id TEXT, item JSONB, published_at TIMESTAMPTZ)
        ON CONFLICT (platform, content_id) DO UPDATE
          SET account_id = EXCLUDED.account_id,
-             item = EXCLUDED.item,
+             -- A report that fails this time must not erase what an earlier sync read.
+             item = jsonb_strip_nulls(jsonb_build_object(
+               'facebookViews', live_content.item->'facebookViews',
+               'skipRate', live_content.item->'skipRate',
+               'retentionCurve', live_content.item->'retentionCurve',
+               'trafficSources', live_content.item->'trafficSources'
+             )) || EXCLUDED.item,
              published_at = EXCLUDED.published_at,
              updated_at = EXCLUDED.updated_at,
              removed_at = NULL`,
@@ -242,7 +262,7 @@ export async function listDueAccounts(
 }
 
 export async function loadSnapshot(workspaceId: string): Promise<LiveWorkspaceSnapshot> {
-  const [accounts, content, comments, logs, followers, gains] = await Promise.all([
+  const [accounts, content, comments, logs, followers, gains, insights] = await Promise.all([
     query<{ profile: SocialAccount; synced: string | null }>(
       `SELECT profile, to_char(last_synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS synced
        FROM live_accounts WHERE workspace_id = $1`,
@@ -300,6 +320,14 @@ export async function loadSnapshot(workspaceId: string): Promise<LiveWorkspaceSn
        ORDER BY day`,
       [workspaceId]
     ),
+    query<AccountInsightDay>(
+      `SELECT d.platform, to_char(d.day, 'YYYY-MM-DD') AS date, d.metrics, d.breakdowns
+       FROM live_account_insights d
+       JOIN live_accounts a USING (platform, account_id)
+       WHERE a.workspace_id = $1 AND d.day > current_date - ${INSIGHT_DAYS}
+       ORDER BY d.day`,
+      [workspaceId]
+    ),
   ]);
 
   const syncedTimes = accounts.flatMap((a) => (a.synced ? [a.synced] : [])).sort();
@@ -310,6 +338,7 @@ export async function loadSnapshot(workspaceId: string): Promise<LiveWorkspaceSn
     logs: logs.map((l) => l.log),
     followerHistory: followers,
     viewGains: gains,
+    accountInsights: insights,
     lastSyncedAtIso: syncedTimes[syncedTimes.length - 1] ?? null,
   };
 }

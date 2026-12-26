@@ -11,10 +11,13 @@ import {
   formatDuration,
   formatPercent,
   formatShortDate,
+  platformAccentColor,
   platformLabel,
 } from '../utils/formatters';
 import { AI_ENABLED } from '../utils/features';
 import type { Lang } from '../utils/i18n';
+import { BreakdownBars } from './BreakdownBars';
+import { CrossPlatformTable, PlainSummary, RetentionChart } from './ContentExplainers';
 
 interface ContentDetailModalProps {
   lang?: Lang;
@@ -129,115 +132,49 @@ export function ContentDetailModal({
     }
   }
 
-  const metricCells = [
+  const hint = (id: string, en: string) => (isId ? id : en);
+  const number = (value: number | null | undefined) =>
+    value === null || value === undefined ? null : formatCompactNumber(value);
+  const percent = (value: number | null | undefined, decimals = 1) =>
+    value === null || value === undefined ? null : formatPercent(value, decimals);
+  const time = (value: number | null | undefined) =>
+    value === null || value === undefined ? null : formatWatchTime(value, lang);
+
+  const allCells: Array<{ label: string; value: string | null; hint: string }> = [
+    { label: hint('Tayangan', 'Views'), value: number(item.views), hint: hint('berapa kali diputar', 'times played') },
+    { label: hint('Jangkauan', 'Reach'), value: number(item.reach), hint: hint('jumlah akun yang melihat', 'accounts that saw it') },
+    ...(item.platform === 'instagram'
+      ? [{ label: hint('Tayangan Facebook', 'Facebook Views'), value: number(item.facebookViews), hint: hint('dibagikan dari Instagram', 'shared from Instagram') }]
+      : []),
+    { label: hint('Rata-rata Tonton', 'Avg Watch'), value: time(item.averageWatchDuration), hint: hint('lama satu orang menonton', 'how long one viewer stays') },
+    { label: hint('Total Waktu Tonton', 'Total Watch Time'), value: time(item.watchTime), hint: hint('semua penonton dijumlah', 'all viewers together') },
+    { label: hint('Retensi', 'Retention'), value: percent(item.retentionRate), hint: hint('rata-rata bagian video yang ditonton', 'average part of the video watched') },
+    ...(item.platform === 'instagram'
+      ? [{ label: hint('Dilewati < 3 dtk', 'Skipped < 3s'), value: percent(item.skipRate), hint: hint('makin kecil makin bagus', 'lower is better') }]
+      : []),
+    { label: hint('Suka', 'Likes'), value: number(item.likes), hint: hint('tombol hati / jempol', 'hearts or thumbs up') },
+    { label: hint('Komentar', 'Comments'), value: number(item.comments), hint: hint('termasuk balasan', 'including replies') },
+    { label: hint('Dibagikan', 'Shares'), value: number(item.shares), hint: hint('dikirim ke orang lain', 'sent to others') },
+    { label: hint('Disimpan', 'Saves'), value: number(item.saves), hint: hint('disimpan untuk dilihat lagi', 'kept for later') },
     {
-      label: isId ? 'Tayangan' : 'Views',
-      value: formatCompactNumber(item.views),
-      source: isId ? 'Data API' : 'First-party',
+      label: hint('Pengikut Baru', 'New Followers'),
+      value: item.followerChange === null ? null : `${item.followerChange >= 0 ? '+' : ''}${item.followerChange}`,
+      hint: hint('dari video ini', 'from this video'),
     },
     {
-      label: isId ? 'Jangkauan' : 'Reach',
-      value: formatCompactNumber(item.reach),
-      source:
-        item.reach === null
-          ? isId
-            ? 'Tidak tersedia'
-            : 'Unavailable'
-          : isId
-            ? 'Data API'
-            : 'First-party',
-    },
-    {
-      label: isId ? 'Waktu Tonton Total' : 'Total Watch Time',
-      value: formatWatchTime(item.watchTime, lang),
-      source:
-        item.watchTime === null
-          ? isId
-            ? 'Tidak tersedia'
-            : 'Unavailable'
-          : isId
-            ? 'Data API'
-            : 'First-party',
-    },
-    {
-      label: isId ? 'Rata-rata Tonton' : 'Avg Watch Duration',
-      value: formatWatchTime(item.averageWatchDuration, lang),
-      source:
-        item.averageWatchDuration === null
-          ? isId
-            ? 'Tidak tersedia'
-            : 'Unavailable'
-          : isId
-            ? 'Data API'
-            : 'First-party',
-    },
-    {
-      label: isId ? 'Retensi' : 'Retention',
-      value: formatPercent(item.retentionRate),
-      source:
-        item.retentionRate === null
-          ? isId
-            ? 'Tidak tersedia'
-            : 'Unavailable'
-          : isId
-            ? 'Data API'
-            : 'First-party',
-    },
-    {
-      label: isId ? 'Suka' : 'Likes',
-      value: formatCompactNumber(item.likes),
-      source: isId ? 'Data API' : 'First-party',
-    },
-    {
-      label: isId ? 'Komentar' : 'Comments',
-      value: formatCompactNumber(item.comments),
-      source: isId ? 'Data API' : 'First-party',
-    },
-    {
-      label: isId ? 'Dibagikan' : 'Shares',
-      value: formatCompactNumber(item.shares),
-      source: isId ? 'Data API' : 'First-party',
-    },
-    {
-      label: isId ? 'Disimpan' : 'Saves',
-      value: formatCompactNumber(item.saves),
-      source:
-        item.saves === null
-          ? isId
-            ? 'Tidak tersedia'
-            : 'Unavailable'
-          : isId
-            ? 'Data API'
-            : 'First-party',
-    },
-    {
-      label: isId ? 'Pengikut Baru' : 'Follower Delta',
-      value:
-        item.followerChange !== null
-          ? `${item.followerChange >= 0 ? '+' : ''}${item.followerChange}`
-          : 'N/A',
-      source:
-        item.followerChange === null
-          ? isId
-            ? 'Tidak tersedia'
-            : 'Unavailable'
-          : isId
-            ? 'Data API'
-            : 'First-party',
-    },
-    {
-      label: isId ? 'Rasio Interaksi' : 'Engagement Rate',
-      value: formatPercent(item.engagementRate, 2),
-      source:
+      label: hint('Rasio Interaksi', 'Engagement Rate'),
+      value: percent(item.engagementRate, 2),
+      hint:
         item.engagementFormula === 'reach_based'
-          ? isId
-            ? 'Dihitung (Jangkauan)'
-            : 'Derived (Reach)'
-          : isId
-            ? 'Dihitung (Tayangan)'
-            : 'Derived (Views)',
+          ? hint('interaksi dibagi jangkauan', 'interactions per account reached')
+          : hint('interaksi dibagi tayangan', 'interactions per view'),
     },
   ];
+  const metricCells = allCells.filter((c) => c.value !== null);
+  const missing = allCells.filter((c) => c.value === null).map((c) => c.label);
+  const samePost = item.crossPlatformGroupId
+    ? allItems.filter((i) => i.crossPlatformGroupId === item.crossPlatformGroupId)
+    : [];
 
   return (
     <div
@@ -250,9 +187,16 @@ export function ContentDetailModal({
       <div className="relative z-10 w-full max-w-3xl bg-slate-50 h-full overflow-y-auto shadow-2xl border-l border-slate-200">
         <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="text-xs text-slate-500">
-              {platformLabel(item.platform)} · {item.contentType} ·{' '}
-              {formatShortDate(item.publishedAt)}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span
+                className="px-2.5 py-0.5 rounded-full text-white font-bold"
+                style={{ backgroundColor: platformAccentColor(item.platform) }}
+              >
+                {platformLabel(item.platform)}
+              </span>
+              <span>
+                {item.contentType} · {formatShortDate(item.publishedAt)}
+              </span>
             </div>
             <h2 className="text-lg font-bold font-display text-slate-900 truncate">
               {item.title}
@@ -280,6 +224,7 @@ export function ContentDetailModal({
         </div>
 
         <div className="p-6 space-y-6">
+          <PlainSummary item={item} allItems={allItems} lang={lang} />
           {/* Header media + metadata */}
           <div className="studio-card p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
             <div className="md:col-span-5">
@@ -400,11 +345,6 @@ export function ContentDetailModal({
               <h3 className="text-sm font-bold font-display text-slate-900">
                 {isId ? 'Ringkasan Metrik Performa' : 'Performance Metrics'}
               </h3>
-              <span className="text-[11px] text-slate-500">
-                {isId
-                  ? 'Metrik yang tidak dibuka API platform tampil sebagai N/A'
-                  : 'Unavailable API fields are shown as N/A'}
-              </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
               {metricCells.map((cell) => (
@@ -416,11 +356,38 @@ export function ContentDetailModal({
                   <div className="text-lg font-bold font-mono-num text-slate-900 mt-0.5">
                     {cell.value}
                   </div>
-                  <div className="text-[10px] text-slate-400">{cell.source}</div>
+                  <div className="text-[10px] text-slate-500">{cell.hint}</div>
                 </div>
               ))}
             </div>
+            {missing.length > 0 && (
+              <p className="text-[11px] text-slate-500">
+                {isId
+                  ? `Tidak diberikan ${platformLabel(item.platform)} untuk postingan ini: `
+                  : `${platformLabel(item.platform)} does not report for this post: `}
+                {missing.join(', ')}.
+              </p>
+            )}
           </section>
+
+          {samePost.length > 1 && (
+            <CrossPlatformTable posts={samePost} currentId={item.id} lang={lang} />
+          )}
+
+          {(item.retentionCurve || item.trafficSources) && (
+            <section className="studio-card p-5 space-y-5">
+              {item.retentionCurve && (
+                <RetentionChart curve={item.retentionCurve} duration={item.duration} lang={lang} />
+              )}
+              {item.trafficSources && (
+                <BreakdownBars
+                  title={isId ? 'Penonton datang dari' : 'Where viewers came from'}
+                  rows={item.trafficSources}
+                  lang={lang}
+                />
+              )}
+            </section>
+          )}
 
           {/* Content Analysis & AI Verdict */}
           {AI_ENABLED && item.analysis && (

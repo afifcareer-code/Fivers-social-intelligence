@@ -54,6 +54,7 @@ import type {
   SyncLogEntry,
   LiveWorkspaceSnapshot,
   ViewGainPoint,
+  AccountInsightDay,
 } from './types/uripTani';
 import {
   clusterAudienceComments,
@@ -187,6 +188,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
   const [liveSyncLogs, setLiveSyncLogs] = useState<SyncLogEntry[]>([]);
   const [followerHistory, setFollowerHistory] = useState<FollowerSnapshot[]>([]);
   const [viewGains, setViewGains] = useState<ViewGainPoint[]>([]);
+  const [accountInsights, setAccountInsights] = useState<AccountInsightDay[]>([]);
   const [lastLiveSyncIso, setLastLiveSyncIso] = useState<string | null>(null);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState<boolean>(true);
   const [freshnessTick, setFreshnessTick] = useState(0);
@@ -241,6 +243,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
     if (snapshot.logs.length > 0) setLiveSyncLogs(snapshot.logs);
     setFollowerHistory((prev) => mergeFollowerHistory(prev, snapshot.followerHistory));
     setViewGains(snapshot.viewGains);
+    setAccountInsights(snapshot.accountInsights ?? []);
     if (snapshot.lastSyncedAtIso) setLastLiveSyncIso(snapshot.lastSyncedAtIso);
   }, []);
 
@@ -1181,6 +1184,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               items={activeContent}
               comments={activeComments}
               followerHistory={followerHistory}
+              accountInsights={dataMode === 'live' ? accountInsights : []}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}
             />
@@ -1194,6 +1198,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               items={activeContent}
               comments={activeComments}
               followerHistory={followerHistory}
+              accountInsights={dataMode === 'live' ? accountInsights : []}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}
             />
@@ -1207,6 +1212,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               items={activeContent}
               comments={activeComments}
               followerHistory={followerHistory}
+              accountInsights={dataMode === 'live' ? accountInsights : []}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}
             />
@@ -1220,6 +1226,7 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               items={activeContent}
               comments={activeComments}
               followerHistory={followerHistory}
+              accountInsights={dataMode === 'live' ? accountInsights : []}
               onSelectContent={setSelectedContent}
               onGoConnections={() => setActiveRoute('connections-accounts')}
             />

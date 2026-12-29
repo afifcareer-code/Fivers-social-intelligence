@@ -35,3 +35,91 @@
   border-radius: 1rem;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
+
+@keyframes login-glow-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.08);
+    opacity: 0.95;
+  }
+}
+
+@keyframes login-float-slow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes login-float-delayed {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes login-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-login-glow {
+  animation: login-glow-drift 11s ease-in-out infinite;
+}
+
+.animate-login-glow-reverse {
+  animation: login-glow-drift 14s ease-in-out infinite reverse;
+}
+
+.animate-login-float {
+  animation: login-float-slow 6.5s ease-in-out infinite;
+}
+
+.animate-login-float-delayed {
+  animation: login-float-delayed 7.5s ease-in-out 1.2s infinite;
+}
+
+.animate-login-enter {
+  animation: login-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-login-enter-delay-1 {
+  animation: login-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.animate-login-enter-delay-2 {
+  animation: login-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+.animate-login-enter-delay-3 {
+  animation: login-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-login-glow,
+  .animate-login-glow-reverse,
+  .animate-login-float,
+  .animate-login-float-delayed,
+  .animate-login-enter,
+  .animate-login-enter-delay-1,
+  .animate-login-enter-delay-2,
+  .animate-login-enter-delay-3 {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+

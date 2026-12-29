@@ -270,7 +270,7 @@ export function LoginScreen({ message }: LoginScreenProps) {
             </div>
 
             {/* Bottom showcase narrative */}
-            <div className="relative z-10 space-y-2 pt-1 animate-login-enter-delay-3">
+            <div className="relative z-10 space-y-3 pt-1 animate-login-enter-delay-3">
               <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
                 Satu studio analitik untuk 5 platform kreator.
               </h2>
@@ -278,6 +278,24 @@ export function LoginScreen({ message }: LoginScreenProps) {
                 Pantau jangkauan lintas kanal, velocity engagement, dan sinyal audiens dalam satu
                 ruang kerja yang cepat dan privat.
               </p>
+              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-emerald-100/90">
+                <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+                  <span className="font-semibold text-white block">Content DNA</span>
+                  <span className="text-slate-300/80">Pola topik &amp; durasi terbaik</span>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+                  <span className="font-semibold text-white block">Hook Intelligence</span>
+                  <span className="text-slate-300/80">Ranking hook &amp; retensi</span>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+                  <span className="font-semibold text-white block">Audience Gaps</span>
+                  <span className="text-slate-300/80">Klaster komentar &amp; ide konten</span>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
+                  <span className="font-semibold text-white block">AI Analyst</span>
+                  <span className="text-slate-300/80">Rekomendasi strategi berbasis data</span>
+                </div>
+              </div>
             </div>
           </section>
 

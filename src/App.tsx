@@ -31,6 +31,7 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiveDiagnosticsPanel } from './components/LiveDiagnosticsPanel';
 import { LoginScreen } from './components/LoginScreen';
+import { SocialLandingOverview } from './components/SocialLandingOverview';
 import { OverviewView } from './components/OverviewView';
 import {
   ROUTE_TITLES,
@@ -1438,18 +1439,26 @@ export default function App() {
     if (res?.ok) setSession({ status: 'signed-out', message: null });
   }, []);
 
+  const [showLogin, setShowLogin] = useState(false);
+
   if (session.status === 'loading') {
     return <div className="min-h-screen bg-[#F3F5F8]" aria-busy="true" />;
   }
   if (session.status === 'signed-out') {
-    return <LoginScreen message={session.message} />;
+    if (showLogin || Boolean(session.message)) {
+      return <LoginScreen message={session.message} />;
+    }
+    return <SocialLandingOverview onOpenLogin={() => setShowLogin(true)} />;
   }
   return (
     <ErrorBoundary>
       <UripTaniWorkspace
         user={session.user}
         onSessionEnded={handleSessionEnded}
-        onSignOut={() => void handleSignOut()}
+        onSignOut={() => {
+          setShowLogin(false);
+          void handleSignOut();
+        }}
       />
     </ErrorBoundary>
   );

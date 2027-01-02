@@ -5,6 +5,10 @@
     "src/app/api/cron/sync/route.ts": {
       "maxDuration": 300,
       "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    },
+    "src/app/api/cron/publish/route.ts": {
+      "maxDuration": 300,
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
     }
   },
   "schedules": {
@@ -12,6 +16,11 @@
       "schedule": "7 * * * *",
       "timezone": "Asia/Jakarta",
       "function": "api/cron/sync"
+    },
+    "publish-scheduled": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Jakarta",
+      "function": "api/cron/publish"
     }
   }
 }

@@ -24,7 +24,12 @@ const INSTAGRAM_ENV_VARS = [
 
 /** Threads has its own login, with its own app ID and secret inside the same Meta app. */
 const THREADS_ENV_VARS = ['THREADS_APP_ID', 'THREADS_APP_SECRET'];
-const THREADS_SCOPES = ['threads_basic', 'threads_manage_insights', 'threads_read_replies'];
+const THREADS_SCOPES = [
+  'threads_basic',
+  'threads_manage_insights',
+  'threads_read_replies',
+  'threads_content_publish',
+];
 /** Threads tokens last 60 days and can only be renewed while still valid. */
 const THREADS_REFRESH_BUFFER_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -146,7 +151,7 @@ export function buildOAuthAuthorizeUrl(
     }
     const params = new URLSearchParams({
       client_key: clientKey,
-      scope: 'user.info.basic,user.info.stats,video.list',
+      scope: 'user.info.basic,user.info.stats,video.list,video.upload,video.publish',
       response_type: 'code',
       redirect_uri: callbackUrl,
       state,
@@ -167,7 +172,7 @@ export function buildOAuthAuthorizeUrl(
     response_type: 'code',
     access_type: 'offline',
     prompt: 'consent',
-    scope: 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly',
+    scope: 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.upload',
     state,
   });
   return { url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` };

@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  CalendarClock,
   Film,
   Home,
   LogOut,
@@ -28,6 +29,9 @@ export type NavRoute =
   | 'audience-comments'
   | 'audience-topics'
   | 'audience-questions'
+  | 'scheduler-compose'
+  | 'scheduler-queue'
+  | 'scheduler-calendar'
   | 'ai-analyst'
   | 'ai-insights'
   | 'ai-gaps'
@@ -37,11 +41,14 @@ export type NavRoute =
 
 export const ROUTE_TITLES: Record<NavRoute, { section: string; title: string }> = COPY.id.titles;
 
-function getSectionKey(route: NavRoute): 'home' | 'channels' | 'content' | 'audience' | 'ai' | 'settings' {
+function getSectionKey(
+  route: NavRoute
+): 'home' | 'channels' | 'content' | 'audience' | 'scheduler' | 'ai' | 'settings' {
   if (route === 'overview') return 'home';
   if (route.startsWith('analytics-')) return 'channels';
   if (route.startsWith('content-')) return 'content';
   if (route.startsWith('audience-')) return 'audience';
+  if (route.startsWith('scheduler-')) return 'scheduler';
   if (route.startsWith('ai-')) return 'ai';
   return 'settings';
 }
@@ -74,7 +81,7 @@ export function Sidebar({
   }
 
   const primaryItems: Array<{
-    key: 'home' | 'channels' | 'content' | 'audience' | 'ai';
+    key: 'home' | 'channels' | 'content' | 'audience' | 'scheduler' | 'ai';
     route: NavRoute;
     label: string;
     icon: ReactNode;
@@ -92,6 +99,12 @@ export function Sidebar({
       route: 'audience-comments',
       label: t.nav.audience,
       icon: <MessageSquareHeart className="w-4 h-4" />,
+    },
+    {
+      key: 'scheduler',
+      route: 'scheduler-compose',
+      label: t.nav.scheduler,
+      icon: <CalendarClock className="w-4 h-4" />,
     },
     ...(AI_ENABLED
       ? [{ key: 'ai' as const, route: 'ai-analyst' as const, label: t.nav.ai, icon: <Sparkles className="w-4 h-4" /> }]

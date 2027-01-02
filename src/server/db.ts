@@ -93,6 +93,38 @@ const SCHEMA = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS live_sync_logs_workspace ON live_sync_logs (workspace_id, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS scheduled_posts (
+    id UUID PRIMARY KEY,
+    workspace_id UUID NOT NULL,
+    title TEXT NOT NULL,
+    video_url TEXT NOT NULL,
+    video_key TEXT,
+    video_mime_type TEXT NOT NULL DEFAULT 'video/mp4',
+    video_size_bytes BIGINT,
+    master_caption TEXT NOT NULL DEFAULT '',
+    master_hashtags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    scheduled_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS scheduled_posts_workspace ON scheduled_posts (workspace_id, scheduled_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS scheduled_post_targets (
+    id UUID PRIMARY KEY,
+    post_id UUID NOT NULL REFERENCES scheduled_posts(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL,
+    custom_title TEXT NOT NULL DEFAULT '',
+    custom_caption TEXT NOT NULL DEFAULT '',
+    custom_hashtags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    privacy TEXT NOT NULL DEFAULT 'public',
+    scheduled_at TIMESTAMPTZ NOT NULL,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    published_url TEXT,
+    platform_post_id TEXT,
+    error_message TEXT,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    published_at TIMESTAMPTZ
+  )`,
+  `CREATE INDEX IF NOT EXISTS scheduled_targets_due ON scheduled_post_targets (status, scheduled_at)`,
 ];
 
 let client: NeonQueryFunction<false, false> | null = null;

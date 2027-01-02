@@ -33,6 +33,7 @@ import { LiveDiagnosticsPanel } from './components/LiveDiagnosticsPanel';
 import { LoginScreen } from './components/LoginScreen';
 import { SocialLandingOverview } from './components/SocialLandingOverview';
 import { OverviewView } from './components/OverviewView';
+import { SchedulerViews } from './components/SchedulerViews';
 import {
   ROUTE_TITLES,
   Sidebar,
@@ -1021,11 +1022,17 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
             { id: 'audience-topics', label: t.subTabs.audienceTopics },
             { id: 'audience-questions', label: t.subTabs.audienceQuestions },
           ]
-        : activeRoute === 'connections-accounts' || activeRoute === 'settings'
+        : activeRoute.startsWith('scheduler-')
           ? [
-              { id: 'connections-accounts', label: t.subTabs.settingsAccounts },
-              { id: 'settings', label: t.subTabs.settingsGeneral },
+              { id: 'scheduler-compose', label: t.subTabs.schedulerCompose },
+              { id: 'scheduler-queue', label: t.subTabs.schedulerQueue },
+              { id: 'scheduler-calendar', label: t.subTabs.schedulerCalendar },
             ]
+          : activeRoute === 'connections-accounts' || activeRoute === 'settings'
+            ? [
+                { id: 'connections-accounts', label: t.subTabs.settingsAccounts },
+                { id: 'settings', label: t.subTabs.settingsGeneral },
+              ]
           : AI_ENABLED && activeRoute.startsWith('ai-')
             ? [
                 { id: 'ai-analyst', label: t.subTabs.aiAnalyst },
@@ -1288,6 +1295,31 @@ function UripTaniWorkspace({ user, onSessionEnded, onSignOut }: UripTaniWorkspac
               lang={lang}
               audienceWants={audienceWants}
               onOpenStrategy={AI_ENABLED ? () => setActiveRoute('ai-strategy') : undefined}
+            />
+          )}
+
+          {activeRoute.startsWith('scheduler-') && (
+            <SchedulerViews
+              lang={lang}
+              activeTab={
+                activeRoute === 'scheduler-queue'
+                  ? 'queue'
+                  : activeRoute === 'scheduler-calendar'
+                    ? 'calendar'
+                    : 'compose'
+              }
+              accounts={accounts}
+              contentItems={activeContent}
+              onChangeTab={(tab) =>
+                setActiveRoute(
+                  tab === 'queue'
+                    ? 'scheduler-queue'
+                    : tab === 'calendar'
+                      ? 'scheduler-calendar'
+                      : 'scheduler-compose'
+                )
+              }
+              onGoConnections={() => setActiveRoute('connections-accounts')}
             />
           )}
 

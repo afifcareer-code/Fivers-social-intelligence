@@ -239,13 +239,118 @@ export async function createScheduledPost(
 export async function deleteScheduledPost(
   workspaceId: string,
   postId: string
-): Promise<boolean> {
-  if (!isDatabaseConfigured()) return false;
-  const rows = await query<{ id: string }>(
-    `DELETE FROM scheduled_posts WHERE id = $1 AND workspace_id = $2 RETURNING id`,
+): Promise<{ deleted: boolean; videoKey: string | null }> {
+  if (!isDatabaseConfigured()) return { deleted: false, videoKey: null };
+  const rows = await query<{ id: string; video_key: string | null }>(
+    `DELETE FROM scheduled_posts WHERE id = $1 AND workspace_id = $2 RETURNING id, video_key`,
     [postId, workspaceId]
   );
-  return rows.length > 0;
+  if (rows.length === 0) return { deleted: false, videoKey: null };
+  return { deleted: true, videoKey: rows[0].video_key };
+}
+
+/**
+ * Updates a scheduled post's metadata and non-published targets.
+ * Targets that are already 'published' or currently 'publishing' are preserved untouched.
+ */
+export async function updateScheduledPost(
+  workspaceId: string,
+  postId: string,
+  patch: {
+    title?: string;
+    masterCaption?: string;
+    masterHashtags?: string[];
+    scheduledAt?: string;
+    targets?: Array<{
+      platform: Platform;
+      customTitle?: string;
+      customCaption?: string;
+      customHashtags?: string[];
+      privacy?: PostPrivacy;
+      scheduledAt?: string;
+    }>;
+  }
+): Promise<ScheduledPost | null> {
+  if (!isDatabaseConfigured()) return null;
+  const existing = await getScheduledPostById(workspaceId, postId);
+  if (!existing) return null;
+
+  const nextTitle = patch.title !== undefined ? patch.title.trim() : existing.title;
+  const nextCaption = patch.masterCaption !== undefined ? patch.masterCaption : existing.masterCaption;
+  const nextHashtags =
+    patch.masterHashtags !== undefined ? patch.masterHashtags : existing.masterHashtags;
+  const nextScheduledAt =
+    patch.scheduledAt !== undefined ? patch.scheduledAt : existing.scheduledAt;
+
+  await query(
+    `UPDATE scheduled_posts
+        SET title = $3,
+            master_caption = $4,
+            master_hashtags = $5::jsonb,
+            scheduled_at = $6
+      WHERE id = $1 AND workspace_id = $2`,
+    [
+      postId,
+      workspaceId,
+      nextTitle,
+      nextCaption,
+      JSON.stringify(nextHashtags),
+      nextScheduledAt,
+    ]
+  );
+
+  if (patch.targets) {
+    // Keep already-published or actively-publishing targets intact; replace editable ones.
+    const lockedPlatforms = new Set(
+      existing.targets
+        .filter((t) => t.status === 'published' || t.status === 'publishing')
+        .map((t) => t.platform)
+    );
+    await query(
+      `DELETE FROM scheduled_post_targets
+        WHERE post_id = $1 AND status NOT IN ('published', 'publishing')`,
+      [postId]
+    );
+    for (const t of patch.targets) {
+      if (lockedPlatforms.has(t.platform)) continue;
+      const targetId = randomUUID();
+      await query(
+        `INSERT INTO scheduled_post_targets
+          (id, post_id, platform, custom_title, custom_caption, custom_hashtags, privacy, scheduled_at, status)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, 'scheduled')`,
+        [
+          targetId,
+          postId,
+          t.platform,
+          (t.customTitle ?? nextTitle).trim(),
+          t.customCaption ?? nextCaption,
+          JSON.stringify(t.customHashtags ?? nextHashtags),
+          t.privacy ?? 'public',
+          t.scheduledAt || nextScheduledAt,
+        ]
+      );
+    }
+  } else {
+    // Propagate updated master schedule/caption/title to still-scheduled targets
+    await query(
+      `UPDATE scheduled_post_targets
+          SET custom_title = $2,
+              custom_caption = $3,
+              custom_hashtags = $4::jsonb,
+              scheduled_at = $5
+        WHERE post_id = $1 AND status IN ('scheduled', 'failed')`,
+      [postId, nextTitle, nextCaption, JSON.stringify(nextHashtags), nextScheduledAt]
+    );
+  }
+
+  const siblings = await query<{ status: TargetPublishStatus }>(
+    `SELECT status FROM scheduled_post_targets WHERE post_id = $1`,
+    [postId]
+  );
+  const aggregate = deriveAggregatePostStatus(siblings);
+  await query(`UPDATE scheduled_posts SET status = $2 WHERE id = $1`, [postId, aggregate]);
+
+  return getScheduledPostById(workspaceId, postId);
 }
 
 export interface DuePublishTarget {
@@ -254,41 +359,114 @@ export interface DuePublishTarget {
   target: ScheduledPostTarget;
 }
 
-export async function listDuePublishTargets(
-  now: Date = new Date()
+/**
+ * Recovers targets stuck in 'publishing' for >10 minutes (e.g. serverless timeout/OOM)
+ * so they can be retried cleanly instead of staying locked forever.
+ */
+export async function recoverStuckPublishingTargets(
+  staleMinutes = 10
+): Promise<number> {
+  if (!isDatabaseConfigured()) return 0;
+  const rows = await query<{ id: string; post_id: string }>(
+    `UPDATE scheduled_post_targets
+        SET status = 'failed',
+            error_message = 'Proses publikasi melewati batas waktu server (timeout). Sistem akan mencoba ulang otomatis.',
+            retry_count = retry_count + 1,
+            publishing_started_at = NULL
+      WHERE status = 'publishing'
+        AND COALESCE(publishing_started_at, scheduled_at) < now() - ($1::int * interval '1 minute')
+      RETURNING id, post_id`,
+    [staleMinutes]
+  );
+  const affectedPosts = Array.from(new Set(rows.map((r) => r.post_id)));
+  for (const postId of affectedPosts) {
+    const siblings = await query<{ status: TargetPublishStatus }>(
+      `SELECT status FROM scheduled_post_targets WHERE post_id = $1`,
+      [postId]
+    );
+    await query(`UPDATE scheduled_posts SET status = $2 WHERE id = $1`, [
+      postId,
+      deriveAggregatePostStatus(siblings),
+    ]);
+  }
+  return rows.length;
+}
+
+/**
+ * Atomically claims due targets using FOR UPDATE SKIP LOCKED + status='publishing'
+ * so overlapping cron runs or manual Publish-Now clicks can never double-publish.
+ */
+export async function claimDuePublishTargets(
+  now: Date = new Date(),
+  limit = 20
 ): Promise<DuePublishTarget[]> {
   if (!isDatabaseConfigured()) return [];
-  const targetRows = await query<TargetRow & { workspace_id: string }>(
-    `SELECT t.*, p.workspace_id
-       FROM scheduled_post_targets t
-       JOIN scheduled_posts p ON p.id = t.post_id
-      WHERE (t.status = 'scheduled' OR (t.status = 'failed' AND t.retry_count < 3))
-        AND t.scheduled_at <= $1
-      ORDER BY t.scheduled_at ASC
-      LIMIT 25`,
-    [now.toISOString()]
-  );
-  if (targetRows.length === 0) return [];
+  await recoverStuckPublishingTargets(10);
 
-  const postIds = Array.from(new Set(targetRows.map((r) => r.post_id)));
+  const claimed = await query<TargetRow>(
+    `WITH due AS (
+       SELECT t.id
+         FROM scheduled_post_targets t
+        WHERE (t.status = 'scheduled' OR (t.status = 'failed' AND t.retry_count < 3))
+          AND t.scheduled_at <= $1
+        ORDER BY t.scheduled_at ASC
+        LIMIT $2
+        FOR UPDATE SKIP LOCKED
+     )
+     UPDATE scheduled_post_targets t
+        SET status = 'publishing',
+            publishing_started_at = now(),
+            error_message = NULL
+       FROM due
+      WHERE t.id = due.id
+      RETURNING t.*`,
+    [now.toISOString(), limit]
+  );
+  if (claimed.length === 0) return [];
+
+  const postIds = Array.from(new Set(claimed.map((r) => r.post_id)));
   const postRows = await query<PostRow>(
     `SELECT * FROM scheduled_posts WHERE id = ANY($1::uuid[])`,
     [postIds]
   );
   const postMap = new Map(postRows.map((p) => [p.id, p]));
 
+  // Mark parent posts as publishing
+  await query(
+    `UPDATE scheduled_posts SET status = 'publishing' WHERE id = ANY($1::uuid[])`,
+    [postIds]
+  );
+
   const out: DuePublishTarget[] = [];
-  for (const row of targetRows) {
+  for (const row of claimed) {
     const pRow = postMap.get(row.post_id);
     if (!pRow) continue;
     const target = mapTarget(row);
     out.push({
-      workspaceId: row.workspace_id,
+      workspaceId: pRow.workspace_id,
       post: mapPost(pRow, [target]),
       target,
     });
   }
   return out;
+}
+
+/**
+ * Atomically claims a single target for manual Publish-Now.
+ * Returns false if another worker (e.g. cron) already claimed or published it.
+ */
+export async function claimTargetForManualPublish(targetId: string): Promise<boolean> {
+  if (!isDatabaseConfigured()) return false;
+  const rows = await query<{ id: string }>(
+    `UPDATE scheduled_post_targets
+        SET status = 'publishing',
+            publishing_started_at = now(),
+            error_message = NULL
+      WHERE id = $1 AND status IN ('scheduled', 'failed')
+      RETURNING id`,
+    [targetId]
+  );
+  return rows.length > 0;
 }
 
 export async function updateTargetPublishOutcome(params: {
@@ -308,7 +486,8 @@ export async function updateTargetPublishOutcome(params: {
             platform_post_id = COALESCE($4, platform_post_id),
             error_message = $5,
             retry_count = CASE WHEN $6 THEN retry_count + 1 ELSE retry_count END,
-            published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END
+            published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END,
+            publishing_started_at = CASE WHEN $2 = 'publishing' THEN now() ELSE NULL END
       WHERE id = $1`,
     [
       params.targetId,

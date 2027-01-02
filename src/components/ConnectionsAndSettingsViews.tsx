@@ -1,4 +1,5 @@
 import {
+  Bell,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -6,12 +7,14 @@ import {
   ExternalLink,
   FileSpreadsheet,
   Globe,
+  Loader2,
   RefreshCw,
+  Send,
   ShieldCheck,
   Upload,
   UserCircle2,
 } from 'lucide-react';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
   DataMode,
   LiveDiagnosticsReport,
@@ -602,7 +605,10 @@ export function SettingsView({
         )}
       </section>
 
-      {/* 4. Privasi & Keaslian Data */}
+      {/* 4. Notifikasi Otomatis Jadwal Konten (Telegram / Webhook) */}
+      <NotificationSettingsCard lang={lang} />
+
+      {/* 5. Privasi & Keaslian Data */}
       <section className="studio-card p-6 space-y-4">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/70 flex items-center justify-center shrink-0">
@@ -636,5 +642,250 @@ export function SettingsView({
         </div>
       </section>
     </div>
+  );
+}
+
+function NotificationSettingsCard({ lang }: { lang: Lang }) {
+  const isId = lang === 'id';
+  const [loaded, setLoaded] = useState(false);
+  const [dbReady, setDbReady] = useState(true);
+  const [botTokenConfigured, setBotTokenConfigured] = useState(false);
+  const [botTokenInput, setBotTokenInput] = useState('');
+  const [chatId, setChatId] = useState('');
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [notifyOnPublish, setNotifyOnPublish] = useState(true);
+  const [notifyOnFail, setNotifyOnFail] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [message, setMessage] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/settings/notifications')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (
+          data: {
+            settings?: {
+              telegramBotTokenConfigured?: boolean;
+              telegramChatId?: string;
+              webhookUrl?: string;
+              notifyOnPublish?: boolean;
+              notifyOnFail?: boolean;
+            };
+            databaseConfigured?: boolean;
+          } | null
+        ) => {
+          if (!active || !data?.settings) return;
+          setDbReady(data.databaseConfigured !== false);
+          setBotTokenConfigured(Boolean(data.settings.telegramBotTokenConfigured));
+          setChatId(data.settings.telegramChatId ?? '');
+          setWebhookUrl(data.settings.webhookUrl ?? '');
+          setNotifyOnPublish(data.settings.notifyOnPublish !== false);
+          setNotifyOnFail(data.settings.notifyOnFail !== false);
+        }
+      )
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleSave(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    try {
+      const payload: Record<string, unknown> = {
+        telegramChatId: chatId.trim(),
+        webhookUrl: webhookUrl.trim(),
+        notifyOnPublish,
+        notifyOnFail,
+      };
+      if (botTokenInput.trim()) {
+        payload.telegramBotToken = botTokenInput.trim();
+      }
+      const resp = await fetch('/api/settings/notifications', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await resp.json()) as {
+        settings?: { telegramBotTokenConfigured?: boolean };
+        error?: string;
+      };
+      if (!resp.ok) throw new Error(data.error || 'Gagal menyimpan notifikasi.');
+      setBotTokenConfigured(Boolean(data.settings?.telegramBotTokenConfigured));
+      setBotTokenInput('');
+      setMessage({
+        type: 'ok',
+        text: isId
+          ? 'Pengaturan notifikasi berhasil disimpan.'
+          : 'Notification settings saved.',
+      });
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleTest() {
+    setTesting(true);
+    setMessage(null);
+    try {
+      const resp = await fetch('/api/settings/notifications', { method: 'POST' });
+      const data = (await resp.json()) as { sent?: string[]; error?: string };
+      if (!resp.ok) throw new Error(data.error || 'Tes notifikasi gagal.');
+      setMessage({
+        type: 'ok',
+        text: isId
+          ? `Notifikasi tes terkirim ke: ${(data.sent ?? []).join(', ')}.`
+          : `Test alert sent to: ${(data.sent ?? []).join(', ')}.`,
+      });
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Tes notifikasi gagal.',
+      });
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  return (
+    <section className="studio-card p-6 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-violet-50 border border-violet-200/70 flex items-center justify-center shrink-0">
+            <Bell className="w-5 h-5 text-violet-600" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-base font-bold font-display text-slate-900">
+              {isId ? 'Notifikasi Otomatis (Telegram / Webhook)' : 'Publish Alerts (Telegram / Webhook)'}
+            </h3>
+            <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
+              {isId
+                ? 'Terima pesan otomatis ke Telegram atau Webhook setiap kali konten terjadwal berhasil terbit atau mengalami kendala, tanpa perlu memantau dashboard.'
+                : 'Receive automatic Telegram or Webhook alerts whenever scheduled videos publish or fail, without watching the dashboard.'}
+            </p>
+          </div>
+        </div>
+        {botTokenConfigured && (
+          <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700">
+            {isId ? 'Bot Tersimpan' : 'Bot Saved'}
+          </span>
+        )}
+      </div>
+
+      {loaded && (
+        <form onSubmit={handleSave} className="space-y-3.5 text-xs pt-2 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="font-medium text-slate-600">
+                {isId ? 'Telegram Bot Token (dari @BotFather)' : 'Telegram Bot Token (@BotFather)'}
+              </span>
+              <input
+                type="password"
+                value={botTokenInput}
+                onChange={(e) => setBotTokenInput(e.target.value)}
+                placeholder={
+                  botTokenConfigured
+                    ? isId
+                      ? '•••••••• (sudah tersimpan — isi untuk ganti)'
+                      : '•••••••• (saved — enter to replace)'
+                    : '123456789:ABCdef...'
+                }
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-medium text-slate-600">
+                {isId ? 'Telegram Chat ID (Anda / Grup)' : 'Telegram Chat ID (User / Group)'}
+              </span>
+              <input
+                type="text"
+                value={chatId}
+                onChange={(e) => setChatId(e.target.value)}
+                placeholder="Contoh: 123456789 atau -100123456789"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono-num"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span className="font-medium text-slate-600">
+              {isId ? 'Webhook URL Opsional (Discord / n8n / Make / Zapier)' : 'Optional Webhook URL (Discord / n8n / Make)'}
+            </span>
+            <input
+              type="url"
+              value={webhookUrl}
+              onChange={(e) => setWebhookUrl(e.target.value)}
+              placeholder="https://hook.example.com/..."
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-5 pt-1">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 font-medium">
+              <input
+                type="checkbox"
+                checked={notifyOnPublish}
+                onChange={(e) => setNotifyOnPublish(e.target.checked)}
+                className="rounded border-slate-300 text-emerald-600"
+              />
+              <span>{isId ? 'Kabari saat konten berhasil terbit' : 'Alert when post publishes'}</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 font-medium">
+              <input
+                type="checkbox"
+                checked={notifyOnFail}
+                onChange={(e) => setNotifyOnFail(e.target.checked)}
+                className="rounded border-slate-300 text-emerald-600"
+              />
+              <span>{isId ? 'Kabari jika terjadi gagal terbit' : 'Alert on publish failure'}</span>
+            </label>
+          </div>
+
+          {message && (
+            <div
+              className={`rounded-xl px-3 py-2 text-xs border ${
+                message.type === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              {message.text}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={testing || !dbReady}
+              onClick={() => void handleTest()}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-50 inline-flex items-center gap-1.5"
+            >
+              {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              <span>{isId ? 'Kirim Tes Notifikasi' : 'Send Test Alert'}</span>
+            </button>
+            <button
+              type="submit"
+              disabled={saving || !dbReady}
+              className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5"
+            >
+              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{isId ? 'Simpan Notifikasi' : 'Save Alerts'}</span>
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }

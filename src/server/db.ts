@@ -122,9 +122,34 @@ const SCHEMA = [
     platform_post_id TEXT,
     error_message TEXT,
     retry_count INTEGER NOT NULL DEFAULT 0,
-    published_at TIMESTAMPTZ
+    published_at TIMESTAMPTZ,
+    publishing_started_at TIMESTAMPTZ
   )`,
+  `ALTER TABLE scheduled_post_targets ADD COLUMN IF NOT EXISTS publishing_started_at TIMESTAMPTZ`,
   `CREATE INDEX IF NOT EXISTS scheduled_targets_due ON scheduled_post_targets (status, scheduled_at)`,
+  `CREATE TABLE IF NOT EXISTS workspaces (
+    id UUID PRIMARY KEY,
+    name TEXT NOT NULL,
+    owner_user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS workspace_members (
+    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL DEFAULT 'owner',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (workspace_id, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS workspace_members_user ON workspace_members (user_id, created_at ASC)`,
+  `CREATE TABLE IF NOT EXISTS workspace_settings (
+    workspace_id UUID PRIMARY KEY,
+    telegram_bot_token TEXT,
+    telegram_chat_id TEXT,
+    webhook_url TEXT,
+    notify_on_publish BOOLEAN NOT NULL DEFAULT true,
+    notify_on_fail BOOLEAN NOT NULL DEFAULT true,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
 ];
 
 let client: NeonQueryFunction<false, false> | null = null;

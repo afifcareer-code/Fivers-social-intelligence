@@ -69,3 +69,11 @@ export interface CreateScheduledPostInput {
   scheduledAt: string; // ISO UTC
   targets: CreateScheduledTargetInput[];
 }
+
+export interface UpdateScheduledPostInput {
+  title?: string;
+  masterCaption?: string;
+  masterHashtags?: string[];
+  scheduledAt?: string; // ISO UTC
+  targets?: CreateScheduledTargetInput[];
+}

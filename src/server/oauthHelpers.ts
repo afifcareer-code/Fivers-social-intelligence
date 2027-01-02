@@ -55,11 +55,7 @@ export const STATE_COOKIE_NAME = 'uriptani_oauth_state_nonce';
 export const SESSION_COOKIE_NAME = 'uriptani_oauth_session';
 
 export function hasExplicitEncryptionKey(): boolean {
-  const tokenSecret = process.env['TOKEN_ENCRYPTION_KEY']?.trim();
-  const geminiKey = process.env['GEMINI_API_KEY']?.trim();
-  return Boolean(
-    tokenSecret || (geminiKey && geminiKey !== 'MY_GEMINI_API_KEY')
-  );
+  return Boolean(process.env['TOKEN_ENCRYPTION_KEY']?.trim());
 }
 
 /**
@@ -72,12 +68,8 @@ export function isSessionKeyReady(): boolean {
 
 function getEncryptionKey(): Buffer {
   const tokenSecret = process.env['TOKEN_ENCRYPTION_KEY']?.trim();
-  const geminiKey = process.env['GEMINI_API_KEY']?.trim();
-  const seed =
-    tokenSecret ||
-    (geminiKey && geminiKey !== 'MY_GEMINI_API_KEY' ? geminiKey : '');
-  if (seed) {
-    return crypto.createHash('sha256').update(seed, 'utf8').digest();
+  if (tokenSecret) {
+    return crypto.createHash('sha256').update(tokenSecret, 'utf8').digest();
   }
   if (process.env['NODE_ENV'] !== 'production') {
     return crypto
@@ -89,6 +81,13 @@ function getEncryptionKey(): Buffer {
     globalStore.__uriptaniEphemeralKey = crypto.randomBytes(32);
   }
   return globalStore.__uriptaniEphemeralKey;
+}
+
+/** Read-only fallback so tokens encrypted before key decoupling remain readable until refreshed. */
+function getLegacyGeminiFallbackKey(): Buffer | null {
+  const geminiKey = process.env['GEMINI_API_KEY']?.trim();
+  if (!geminiKey || geminiKey === 'MY_GEMINI_API_KEY') return null;
+  return crypto.createHash('sha256').update(geminiKey, 'utf8').digest();
 }
 
 export function isTokenExpired(bundle: PlatformTokenBundle | undefined): boolean {
@@ -116,22 +115,29 @@ export function encryptPayload(data: unknown): string {
   return `${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
 }
 
-export function decryptPayload<T>(token: string | undefined): T | null {
-  if (!token) return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
+function decryptWithKey<T>(parts: string[], key: Buffer): T | null {
   try {
     const [ivB64, tagB64, dataB64] = parts;
     const iv = Buffer.from(ivB64, 'base64url');
     const tag = Buffer.from(tagB64, 'base64url');
     const encrypted = Buffer.from(dataB64, 'base64url');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', getEncryptionKey(), iv);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
     return JSON.parse(decrypted.toString('utf8')) as T;
   } catch {
     return null;
   }
+}
+
+export function decryptPayload<T>(token: string | undefined): T | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const primary = decryptWithKey<T>(parts, getEncryptionKey());
+  if (primary !== null) return primary;
+  const legacyKey = getLegacyGeminiFallbackKey();
+  return legacyKey ? decryptWithKey<T>(parts, legacyKey) : null;
 }
 
 export function getAppUrl(req?: Request): string {

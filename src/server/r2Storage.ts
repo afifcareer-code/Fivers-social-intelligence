@@ -1,4 +1,4 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'node:crypto';
 
@@ -16,6 +16,84 @@ export function getMissingR2EnvVars(): string[] {
 
 export function isR2Configured(): boolean {
   return getMissingR2EnvVars().length === 0;
+}
+
+export function isR2DevPublicUrl(url?: string | null): boolean {
+  const target = (url || process.env['R2_PUBLIC_URL'] || '').trim().toLowerCase();
+  if (!target) return false;
+  try {
+    return new URL(target).hostname.endsWith('.r2.dev');
+  } catch {
+    return target.includes('.r2.dev');
+  }
+}
+
+function isPrivateOrBlockedHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal' ||
+    host === 'metadata'
+  ) {
+    return true;
+  }
+  // IPv6 private/link-local
+  if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) {
+    return true;
+  }
+  // IPv4 private / loopback / link-local / metadata ranges
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Validates that a video URL is a safe public HTTPS URL (prevents SSRF against
+ * localhost, private RFC1918 networks, or cloud metadata endpoints).
+ */
+export function validateVideoUrl(
+  rawUrl: string
+):
+  | { ok: true; normalized: string; error?: undefined }
+  | { ok: false; error: string; normalized?: undefined } {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'URL video tidak boleh kosong.' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'Format URL video tidak valid.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'URL video wajib menggunakan HTTPS.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'URL video tidak boleh mengandung kredensial.' };
+  }
+  if (isPrivateOrBlockedHost(parsed.hostname)) {
+    return { ok: false, error: 'Host URL video tidak diizinkan (alamat internal/privat).' };
+  }
+  return { ok: true, normalized: parsed.toString() };
 }
 
 const ALLOWED_VIDEO_TYPES = new Set([
@@ -98,4 +176,23 @@ export async function createR2VideoUploadUrl(params: {
     key,
     expiresInSeconds,
   };
+}
+
+/**
+ * Deletes an uploaded video object from Cloudflare R2 when a scheduled post is deleted.
+ * Fails silently with a server log so DB cleanup is never blocked by transient R2 errors.
+ */
+export async function deleteR2Object(key: string | null | undefined): Promise<void> {
+  if (!key?.trim() || !isR2Configured()) return;
+  try {
+    const client = getR2Client();
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: process.env['R2_BUCKET_NAME']!.trim(),
+        Key: key.trim(),
+      })
+    );
+  } catch (err) {
+    console.error('[r2Storage] Failed to delete R2 object:', key, err);
+  }
 }

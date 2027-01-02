@@ -1,6 +1,9 @@
 import type { ScheduledPost, ScheduledPostTarget } from '../types/scheduler';
 import type { PlatformTokenBundle } from './oauthHelpers';
 import { ensureFreshPlatformToken, META_GRAPH_VERSION } from './oauthRegistry';
+import { validateVideoUrl } from './r2Storage';
+
+const MAX_YOUTUBE_UPLOAD_BYTES = 256 * 1024 * 1024; // 256 MB streaming cap
 
 export interface PublishOutcome {
   ok: boolean;
@@ -219,10 +222,23 @@ async function publishYouTubeShort(
   token: string
 ): Promise<{ platformPostId: string; publishedUrl: string }> {
   const videoResp = await fetch(post.videoUrl);
-  if (!videoResp.ok) {
+  if (!videoResp.ok || !videoResp.body) {
     throw new Error(`Tidak dapat mengunduh file video dari storage (${videoResp.status}).`);
   }
-  const videoBytes = await videoResp.arrayBuffer();
+
+  const headerLen = Number(videoResp.headers.get('content-length') || '0');
+  const contentLength =
+    Number.isFinite(headerLen) && headerLen > 0
+      ? headerLen
+      : post.videoSizeBytes && post.videoSizeBytes > 0
+        ? post.videoSizeBytes
+        : 0;
+
+  if (contentLength > MAX_YOUTUBE_UPLOAD_BYTES) {
+    await videoResp.body.cancel().catch(() => {});
+    throw new Error('Ukuran video melebihi batas streaming YouTube (256 MB).');
+  }
+
   const mimeType = post.videoMimeType || videoResp.headers.get('content-type') || 'video/mp4';
 
   const baseTitle = (target.customTitle || post.title).trim();
@@ -235,16 +251,20 @@ async function publishYouTubeShort(
     .map((t) => t.replace(/^#/, '').trim())
     .filter(Boolean);
 
+  const initHeaders: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json; charset=UTF-8',
+    'X-Upload-Content-Type': mimeType,
+  };
+  if (contentLength > 0) {
+    initHeaders['X-Upload-Content-Length'] = String(contentLength);
+  }
+
   const initResp = await fetch(
     'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
     {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json; charset=UTF-8',
-        'X-Upload-Content-Length': String(videoBytes.byteLength),
-        'X-Upload-Content-Type': mimeType,
-      },
+      headers: initHeaders,
       body: JSON.stringify({
         snippet: {
           title: titleWithShorts,
@@ -261,6 +281,7 @@ async function publishYouTubeShort(
   );
 
   if (!initResp.ok) {
+    await videoResp.body.cancel().catch(() => {});
     const errText = await initResp.text();
     throw new Error(
       `YouTube menolak inisialisasi upload (${initResp.status}). Pastikan izin youtube.upload aktif. ${errText.slice(0, 160)}`
@@ -269,17 +290,25 @@ async function publishYouTubeShort(
 
   const uploadLocation = initResp.headers.get('location');
   if (!uploadLocation) {
+    await videoResp.body.cancel().catch(() => {});
     throw new Error('YouTube tidak mengembalikan URL resumable upload.');
   }
 
-  const uploadResp = await fetch(uploadLocation, {
+  const uploadHeaders: Record<string, string> = {
+    'Content-Type': mimeType,
+  };
+  if (contentLength > 0) {
+    uploadHeaders['Content-Length'] = String(contentLength);
+  }
+
+  // Stream the video directly from R2 to YouTube without loading the entire file into RAM.
+  const uploadInit: RequestInit & { duplex?: 'half' } = {
     method: 'PUT',
-    headers: {
-      'Content-Type': mimeType,
-      'Content-Length': String(videoBytes.byteLength),
-    },
-    body: videoBytes,
-  });
+    headers: uploadHeaders,
+    body: videoResp.body,
+    duplex: 'half',
+  };
+  const uploadResp = await fetch(uploadLocation, uploadInit);
 
   const uploadData = (await uploadResp.json()) as {
     id?: string;
@@ -366,6 +395,17 @@ export async function publishTargetToPlatform(
   target: ScheduledPostTarget,
   bundle: PlatformTokenBundle
 ): Promise<PublishOutcome> {
+  const urlCheck = validateVideoUrl(post.videoUrl);
+  if (!urlCheck.ok) {
+    return {
+      ok: false,
+      publishedUrl: null,
+      platformPostId: null,
+      errorMessage: urlCheck.error,
+      updatedBundle: bundle,
+    };
+  }
+
   let activeBundle = bundle;
   try {
     const refreshed = await ensureFreshPlatformToken(target.platform, bundle);
@@ -392,16 +432,18 @@ export async function publishTargetToPlatform(
     };
   }
 
+  const safePost: ScheduledPost = { ...post, videoUrl: urlCheck.normalized };
+
   try {
     let result: { platformPostId: string; publishedUrl: string | null };
     if (target.platform === 'instagram') {
-      result = await publishInstagramReels(post, target, activeBundle.accessToken);
+      result = await publishInstagramReels(safePost, target, activeBundle.accessToken);
     } else if (target.platform === 'threads') {
-      result = await publishThreadsVideo(post, target, activeBundle.accessToken);
+      result = await publishThreadsVideo(safePost, target, activeBundle.accessToken);
     } else if (target.platform === 'youtube') {
-      result = await publishYouTubeShort(post, target, activeBundle.accessToken);
+      result = await publishYouTubeShort(safePost, target, activeBundle.accessToken);
     } else {
-      result = await publishTikTokVideo(post, target, activeBundle.accessToken);
+      result = await publishTikTokVideo(safePost, target, activeBundle.accessToken);
     }
 
     return {
@@ -421,4 +463,21 @@ export async function publishTargetToPlatform(
       updatedBundle: activeBundle,
     };
   }
+}
+
+/** Runs async jobs with bounded parallelism so cron workers never time out sequentially. */
+export async function runBoundedConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  const queue = [...items];
+  const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+    while (queue.length > 0) {
+      const next = queue.shift();
+      if (next === undefined) break;
+      await worker(next);
+    }
+  });
+  await Promise.allSettled(workers);
 }

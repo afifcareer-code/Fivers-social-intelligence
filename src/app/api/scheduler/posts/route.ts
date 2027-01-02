@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { isDatabaseConfigured } from '@/src/server/db';
 import { readSession, rejectSignedOut } from '@/src/server/liveSession';
-import { getMissingR2EnvVars, isR2Configured } from '@/src/server/r2Storage';
+import {
+  getMissingR2EnvVars,
+  isR2Configured,
+  isR2DevPublicUrl,
+  validateVideoUrl,
+} from '@/src/server/r2Storage';
 import {
   createScheduledPost,
   listScheduledPosts,
@@ -23,6 +28,7 @@ export async function GET(req: NextRequest) {
     databaseConfigured: dbReady,
     r2Configured: isR2Configured(),
     missingR2EnvVars: getMissingR2EnvVars(),
+    isR2DevDomain: isR2DevPublicUrl(),
   });
 }
 
@@ -38,6 +44,10 @@ export async function POST(req: NextRequest) {
     }
     if (!body.videoUrl?.trim()) {
       return NextResponse.json({ error: 'Video belum diunggah atau URL video kosong.' }, { status: 400 });
+    }
+    const urlCheck = validateVideoUrl(body.videoUrl);
+    if (!urlCheck.ok) {
+      return NextResponse.json({ error: urlCheck.error }, { status: 400 });
     }
     if (!body.scheduledAt || Number.isNaN(new Date(body.scheduledAt).getTime())) {
       return NextResponse.json({ error: 'Waktu jadwal tidak valid.' }, { status: 400 });
@@ -55,7 +65,7 @@ export async function POST(req: NextRequest) {
 
     const post = await createScheduledPost(session.workspaceId, {
       title: body.title.trim(),
-      videoUrl: body.videoUrl.trim(),
+      videoUrl: urlCheck.normalized,
       videoKey: body.videoKey ?? null,
       videoMimeType: body.videoMimeType ?? 'video/mp4',
       videoSizeBytes: body.videoSizeBytes ?? null,

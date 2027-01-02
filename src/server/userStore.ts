@@ -48,10 +48,105 @@ export async function signInUser(
     );
   }
 
+  // Ensure the user's primary workspace exists in workspaces + workspace_members
+  await ensureDefaultWorkspace(row.id, row.workspace_id, profile.name || 'Profil Utama');
+
   return {
     user: { id: row.id, email: profile.email, name: profile.name, picture: profile.picture },
     workspaceId: row.workspace_id,
   };
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  role: string;
+  isDefault: boolean;
+}
+
+export async function ensureDefaultWorkspace(
+  userId: string,
+  defaultWorkspaceId: string,
+  fallbackName: string
+): Promise<void> {
+  await query(
+    `INSERT INTO workspaces (id, name, owner_user_id)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO NOTHING`,
+    [defaultWorkspaceId, fallbackName.trim() || 'Profil Utama', userId]
+  );
+  await query(
+    `INSERT INTO workspace_members (workspace_id, user_id, role)
+     VALUES ($1, $2, 'owner')
+     ON CONFLICT (workspace_id, user_id) DO NOTHING`,
+    [defaultWorkspaceId, userId]
+  );
+}
+
+export async function getUserDefaultWorkspaceId(userId: string): Promise<string | null> {
+  const [row] = await query<{ workspace_id: string }>(
+    `SELECT workspace_id FROM app_users WHERE id = $1`,
+    [userId]
+  );
+  return row?.workspace_id ?? null;
+}
+
+export async function listUserWorkspaces(
+  userId: string,
+  fallbackName: string
+): Promise<WorkspaceSummary[]> {
+  const defaultWsId = await getUserDefaultWorkspaceId(userId);
+  if (defaultWsId) {
+    await ensureDefaultWorkspace(userId, defaultWsId, fallbackName);
+  }
+  const rows = await query<{ id: string; name: string; role: string }>(
+    `SELECT w.id, w.name, m.role
+       FROM workspace_members m
+       JOIN workspaces w ON w.id = m.workspace_id
+      WHERE m.user_id = $1
+      ORDER BY m.created_at ASC`,
+    [userId]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    role: r.role,
+    isDefault: r.id === defaultWsId,
+  }));
+}
+
+export async function createUserWorkspace(
+  userId: string,
+  name: string
+): Promise<WorkspaceSummary> {
+  const cleanName = name.trim().slice(0, 60);
+  if (!cleanName) {
+    throw new Error('Nama profil/brand wajib diisi.');
+  }
+  const id = crypto.randomUUID();
+  await query(
+    `INSERT INTO workspaces (id, name, owner_user_id) VALUES ($1, $2, $3)`,
+    [id, cleanName, userId]
+  );
+  await query(
+    `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')`,
+    [id, userId]
+  );
+  return { id, name: cleanName, role: 'owner', isDefault: false };
+}
+
+export async function userHasWorkspaceAccess(
+  userId: string,
+  workspaceId: string
+): Promise<boolean> {
+  const rows = await query<{ ok: number }>(
+    `SELECT 1 AS ok FROM workspace_members WHERE user_id = $1 AND workspace_id = $2
+     UNION ALL
+     SELECT 1 AS ok FROM app_users WHERE id = $1 AND workspace_id = $2
+     LIMIT 1`,
+    [userId, workspaceId]
+  );
+  return rows.length > 0;
 }
 
 export async function saveStrategy(

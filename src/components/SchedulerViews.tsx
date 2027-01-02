@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  AlertTriangle,
   Calendar as CalendarIcon,
   CalendarClock,
   CheckCircle2,
@@ -11,11 +12,14 @@ import {
   Hash,
   Link2,
   Loader2,
+  Pencil,
   RefreshCw,
   Send,
   Sparkles,
   Trash2,
+  TrendingUp,
   Upload,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { PostPrivacy, ScheduledPost } from '../types/scheduler';
@@ -27,7 +31,7 @@ import {
   formatWibDateTime,
   TIME_SLOTS,
 } from '../utils/algorithmSignals';
-import { platformLabel } from '../utils/formatters';
+import { formatCompactNumber, formatPercent, platformLabel } from '../utils/formatters';
 import type { Lang } from '../utils/i18n';
 
 const PLATFORM_META: Record<
@@ -110,6 +114,45 @@ function parseHashtagInput(raw: string): string[] {
   );
 }
 
+function utcIsoToWibInputs(iso: string): { date: string; time: string } {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return getDefaultWibDateTime();
+  const wib = new Date(parsed.getTime() + 7 * 60 * 60 * 1000);
+  return {
+    date: wib.toISOString().slice(0, 10),
+    time: wib.toISOString().slice(11, 16),
+  };
+}
+
+interface VideoPreflightInfo {
+  durationSec: number;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  mimeType: string;
+  filename: string;
+}
+
+function readVideoFileMetadata(file: File, objectUrl: string): Promise<VideoPreflightInfo | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    video.onloadedmetadata = () => {
+      resolve({
+        durationSec: Number.isFinite(video.duration) ? video.duration : 0,
+        width: video.videoWidth || 0,
+        height: video.videoHeight || 0,
+        sizeBytes: file.size,
+        mimeType: file.type || 'video/mp4',
+        filename: file.name,
+      });
+    };
+    video.onerror = () => resolve(null);
+    video.src = objectUrl;
+  });
+}
+
 interface SchedulerViewsProps {
   lang?: Lang;
   activeTab: 'compose' | 'queue' | 'calendar';
@@ -133,9 +176,20 @@ export function SchedulerViews({
   const [posts, setPosts] = useState<ScheduledPost[]>([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
   const [r2Configured, setR2Configured] = useState(false);
+  const [isR2DevDomain, setIsR2DevDomain] = useState(false);
   const [dbConfigured, setDbConfigured] = useState(true);
   const [busyPostId, setBusyPostId] = useState<string | null>(null);
   const [queueFilter, setQueueFilter] = useState<'all' | 'scheduled' | 'published' | 'failed'>('all');
+
+  // Edit modal state
+  const [editingPost, setEditingPost] = useState<ScheduledPost | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCaption, setEditCaption] = useState('');
+  const [editHashtags, setEditHashtags] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editTime, setEditTime] = useState('19:00');
+  const [editPlatforms, setEditPlatforms] = useState<Platform[]>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Composer state
   const defaultDt = useMemo(() => getDefaultWibDateTime(), []);
@@ -156,6 +210,7 @@ export function SchedulerViews({
   const [videoKey, setVideoKey] = useState<string | null>(null);
   const [videoMimeType, setVideoMimeType] = useState('video/mp4');
   const [videoSizeBytes, setVideoSizeBytes] = useState<number | null>(null);
+  const [videoPreflight, setVideoPreflight] = useState<VideoPreflightInfo | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
@@ -179,9 +234,11 @@ export function SchedulerViews({
         posts?: ScheduledPost[];
         r2Configured?: boolean;
         databaseConfigured?: boolean;
+        isR2DevDomain?: boolean;
       };
       setPosts(data.posts ?? []);
       setR2Configured(Boolean(data.r2Configured));
+      setIsR2DevDomain(Boolean(data.isR2DevDomain));
       setDbConfigured(data.databaseConfigured !== false);
     } catch {
       // Keep current state
@@ -193,6 +250,32 @@ export function SchedulerViews({
   useEffect(() => {
     void loadPosts();
   }, [loadPosts]);
+
+  // Closed-loop lookup: match published targets against live synced analytics content
+  const closedLoopAnalytics = useMemo(() => {
+    const byId = new Map<string, ContentItem>();
+    const viewsByPlatform = new Map<Platform, number[]>();
+    for (const item of contentItems) {
+      byId.set(`${item.platform}:${item.id}`, item);
+      if (item.url) byId.set(`${item.platform}:${item.url}`, item);
+      const arr = viewsByPlatform.get(item.platform) ?? [];
+      arr.push(item.views);
+      viewsByPlatform.set(item.platform, arr);
+    }
+    const medianByPlatform = new Map<Platform, number>();
+    viewsByPlatform.forEach((vals, plat) => {
+      const sorted = [...vals].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const med =
+        sorted.length === 0
+          ? 0
+          : sorted.length % 2 === 1
+            ? sorted[mid]
+            : (sorted[mid - 1] + sorted[mid]) / 2;
+      medianByPlatform.set(plat, med);
+    });
+    return { byId, medianByPlatform };
+  }, [contentItems]);
 
   // Analytics-powered recommendation (filtered to selected platforms if available)
   const recommendation = useMemo(() => {
@@ -248,12 +331,16 @@ export function SchedulerViews({
     setFeedback(null);
 
     if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-    setLocalPreviewUrl(URL.createObjectURL(file));
+    const objectUrl = URL.createObjectURL(file);
+    setLocalPreviewUrl(objectUrl);
     setVideoMimeType(file.type || 'video/mp4');
     setVideoSizeBytes(file.size);
     if (!title.trim()) {
       setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
     }
+    void readVideoFileMetadata(file, objectUrl).then((meta) => {
+      if (meta) setVideoPreflight(meta);
+    });
 
     if (!r2Configured) {
       setShowUrlInput(true);
@@ -458,6 +545,121 @@ export function SchedulerViews({
     }
   }
 
+  function openEditModal(post: ScheduledPost) {
+    const wib = utcIsoToWibInputs(post.scheduledAt);
+    setEditingPost(post);
+    setEditTitle(post.title);
+    setEditCaption(post.masterCaption);
+    setEditHashtags(post.masterHashtags.join(' '));
+    setEditDate(wib.date);
+    setEditTime(wib.time);
+    setEditPlatforms(post.targets.map((t) => t.platform));
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editingPost) return;
+    if (!editTitle.trim()) return;
+    setSavingEdit(true);
+    setFeedback(null);
+    try {
+      const scheduledAtIso = wibDateTimeToUtcIso(editDate, editTime);
+      const parsedTags = parseHashtagInput(editHashtags);
+      const resp = await fetch(`/api/scheduler/posts/${editingPost.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editTitle.trim(),
+          masterCaption: editCaption,
+          masterHashtags: parsedTags,
+          scheduledAt: scheduledAtIso,
+          targets: editPlatforms.map((plat) => {
+            const existingTarget = editingPost.targets.find((t) => t.platform === plat);
+            return {
+              platform: plat,
+              customTitle: editTitle.trim(),
+              customCaption: editCaption,
+              customHashtags: parsedTags,
+              privacy: existingTarget?.privacy ?? 'public',
+              scheduledAt: scheduledAtIso,
+            };
+          }),
+        }),
+      });
+      const data = (await resp.json()) as { post?: ScheduledPost; error?: string };
+      if (!resp.ok || !data.post) {
+        throw new Error(data.error || 'Gagal memperbarui jadwal.');
+      }
+      setPosts((prev) => prev.map((p) => (p.id === data.post!.id ? data.post! : p)));
+      if (selectedCalPost?.id === data.post.id) setSelectedCalPost(data.post);
+      setEditingPost(null);
+      setFeedback({
+        type: 'ok',
+        text: isId ? 'Perubahan jadwal berhasil disimpan.' : 'Schedule updated successfully.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal memperbarui jadwal.',
+      });
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  const preflightWarnings = useMemo(() => {
+    const warnings: string[] = [];
+    if (videoPreflight) {
+      const mb = videoPreflight.sizeBytes / (1024 * 1024);
+      if (selectedPlatforms.includes('instagram') && mb > 100) {
+        warnings.push(
+          isId
+            ? `Ukuran video ${mb.toFixed(1)} MB melebihi batas Instagram Reels API (maks 100 MB).`
+            : `Video size (${mb.toFixed(1)} MB) exceeds Instagram Reels API limit (100 MB max).`
+        );
+      }
+      if (selectedPlatforms.includes('instagram') && videoPreflight.durationSec > 90) {
+        warnings.push(
+          isId
+            ? `Durasi ${Math.round(videoPreflight.durationSec)} dtk melebihi rekomendasi Instagram Reels (maks 90 dtk).`
+            : `Duration (${Math.round(videoPreflight.durationSec)}s) exceeds standard Instagram Reels limit (90s).`
+        );
+      }
+      if (selectedPlatforms.includes('youtube') && videoPreflight.durationSec > 180) {
+        warnings.push(
+          isId
+            ? `Durasi ${Math.round(videoPreflight.durationSec)} dtk melebihi batas YouTube Shorts (maks 3 menit).`
+            : `Duration (${Math.round(videoPreflight.durationSec)}s) exceeds YouTube Shorts max (3 min).`
+        );
+      }
+      if (videoPreflight.width > 0 && videoPreflight.height > 0 && videoPreflight.width > videoPreflight.height) {
+        warnings.push(
+          isId
+            ? `Video berformat horizontal (${videoPreflight.width}×${videoPreflight.height}). Reels & Shorts optimal di vertikal 9:16.`
+            : `Video is landscape (${videoPreflight.width}×${videoPreflight.height}). Reels & Shorts perform best in 9:16 vertical.`
+        );
+      }
+      if (
+        selectedPlatforms.includes('instagram') &&
+        (videoPreflight.mimeType.includes('quicktime') || videoPreflight.filename.toLowerCase().endsWith('.mov'))
+      ) {
+        warnings.push(
+          isId
+            ? 'File .MOV terkadang ditolak Instagram API (HEVC). Disarankan ekspor ke MP4 (H.264 + AAC).'
+            : '.MOV files may be rejected by Instagram API (HEVC). MP4 (H.264 + AAC) is recommended.'
+        );
+      }
+    }
+    if (isR2DevDomain && selectedPlatforms.includes('tiktok')) {
+      warnings.push(
+        isId
+          ? 'TikTok mewajibkan Custom Domain R2 terverifikasi (misal media.domainanda.com), bukan domain bawaan *.r2.dev.'
+          : 'TikTok requires a verified custom R2 domain (e.g. media.yourdomain.com) instead of default *.r2.dev.'
+      );
+    }
+    return warnings;
+  }, [videoPreflight, selectedPlatforms, isR2DevDomain, isId]);
+
   const filteredQueue = useMemo(() => {
     if (queueFilter === 'all') return posts;
     if (queueFilter === 'scheduled') {
@@ -650,6 +852,45 @@ export function SchedulerViews({
                         style={{ width: `${uploadProgress}%` }}
                       />
                     </div>
+                  </div>
+                )}
+
+                {videoPreflight && (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                    <span className="font-semibold text-slate-800">
+                      {isId ? 'Cek Video:' : 'Preflight:'}
+                    </span>
+                    <span className="font-mono-num">
+                      {videoPreflight.width}×{videoPreflight.height}
+                    </span>
+                    <span className="font-mono-num">
+                      {Math.round(videoPreflight.durationSec)} {isId ? 'detik' : 'sec'}
+                    </span>
+                    <span className="font-mono-num">{formatBytes(videoPreflight.sizeBytes)}</span>
+                    {preflightWarnings.length === 0 && (
+                      <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isId ? 'Siap terbit' : 'Ready to publish'}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {preflightWarnings.length > 0 && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-1 text-[11.5px] text-amber-900">
+                    <div className="font-bold inline-flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>
+                        {isId
+                          ? 'Catatan Kompatibilitas Platform'
+                          : 'Platform Compatibility Notes'}
+                      </span>
+                    </div>
+                    <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-amber-800">
+                      {preflightWarnings.map((w, idx) => (
+                        <li key={idx}>{w}</li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
@@ -1081,19 +1322,30 @@ export function SchedulerViews({
 
                       <div className="flex items-center gap-2 shrink-0">
                         {hasUnpublished && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handlePublishNow(post.id)}
-                            className="px-3 py-1.5 rounded-xl bg-[#090E1A] text-white text-xs font-semibold hover:bg-emerald-500 hover:text-[#090E1A] disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Send className="w-3.5 h-3.5" />
-                            )}
-                            <span>{isId ? 'Terbitkan Sekarang' : 'Publish Now'}</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => openEditModal(post)}
+                              className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>{isId ? 'Ubah' : 'Edit'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handlePublishNow(post.id)}
+                              className="px-3 py-1.5 rounded-xl bg-[#090E1A] text-white text-xs font-semibold hover:bg-emerald-500 hover:text-[#090E1A] disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Send className="w-3.5 h-3.5" />
+                              )}
+                              <span>{isId ? 'Terbitkan Sekarang' : 'Publish Now'}</span>
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"
@@ -1107,66 +1359,108 @@ export function SchedulerViews({
                       </div>
                     </div>
 
-                    {/* Per-platform target status chips */}
+                    {/* Per-platform target status chips + Closed-Loop Analytics */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-3 border-t border-slate-100">
-                      {post.targets.map((target) => (
-                        <div
-                          key={target.id}
-                          className="rounded-xl bg-slate-50 border border-slate-200/70 p-3 space-y-1.5 text-xs"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-slate-900 inline-flex items-center gap-1.5">
+                      {post.targets.map((target) => {
+                        const matchedContent =
+                          target.status === 'published'
+                            ? (target.platformPostId &&
+                                closedLoopAnalytics.byId.get(
+                                  `${target.platform}:${target.platformPostId}`
+                                )) ||
+                              (target.publishedUrl &&
+                                closedLoopAnalytics.byId.get(
+                                  `${target.platform}:${target.publishedUrl}`
+                                )) ||
+                              null
+                            : null;
+                        const platformMedian =
+                          closedLoopAnalytics.medianByPlatform.get(target.platform) ?? 0;
+                        const multiplier =
+                          matchedContent && platformMedian > 0
+                            ? matchedContent.views / platformMedian
+                            : null;
+
+                        return (
+                          <div
+                            key={target.id}
+                            className="rounded-xl bg-slate-50 border border-slate-200/70 p-3 space-y-1.5 text-xs"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-slate-900 inline-flex items-center gap-1.5">
+                                <span
+                                  className={`w-2 h-2 rounded-full ${PLATFORM_META[target.platform].dot}`}
+                                />
+                                <span>{platformLabel(target.platform)}</span>
+                              </span>
                               <span
-                                className={`w-2 h-2 rounded-full ${PLATFORM_META[target.platform].dot}`}
-                              />
-                              <span>{platformLabel(target.platform)}</span>
-                            </span>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                                target.status === 'published'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : target.status === 'failed'
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : target.status === 'publishing'
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-slate-200/70 text-slate-700'
-                              }`}
-                            >
-                              {target.status === 'published'
-                                ? isId
-                                  ? 'Terbit'
-                                  : 'Published'
-                                : target.status === 'failed'
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                  target.status === 'published'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : target.status === 'failed'
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : target.status === 'publishing'
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-slate-200/70 text-slate-700'
+                                }`}
+                              >
+                                {target.status === 'published'
                                   ? isId
-                                    ? 'Gagal'
-                                    : 'Failed'
-                                  : target.status === 'publishing'
+                                    ? 'Terbit'
+                                    : 'Published'
+                                  : target.status === 'failed'
                                     ? isId
-                                      ? 'Proses'
-                                      : 'Publishing'
-                                    : isId
-                                      ? 'Terjadwal'
-                                      : 'Scheduled'}
-                            </span>
+                                      ? 'Gagal'
+                                      : 'Failed'
+                                    : target.status === 'publishing'
+                                      ? isId
+                                        ? 'Proses'
+                                        : 'Publishing'
+                                      : isId
+                                        ? 'Terjadwal'
+                                        : 'Scheduled'}
+                              </span>
+                            </div>
+
+                            {matchedContent && (
+                              <div className="rounded-lg bg-emerald-50/90 border border-emerald-200/80 px-2.5 py-1.5 text-[10.5px] text-emerald-900 space-y-0.5">
+                                <div className="inline-flex items-center gap-1 font-bold font-mono-num">
+                                  <TrendingUp className="w-3 h-3 text-emerald-600" />
+                                  <span>
+                                    {formatCompactNumber(matchedContent.views)}{' '}
+                                    {isId ? 'tayangan' : 'views'}
+                                  </span>
+                                  {multiplier !== null && multiplier >= 1.2 && (
+                                    <span className="px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9.5px]">
+                                      {multiplier.toFixed(1)}×
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-emerald-700 font-mono-num">
+                                  ER {formatPercent(matchedContent.engagementRate)}
+                                </div>
+                              </div>
+                            )}
+
+                            {target.publishedUrl && (
+                              <a
+                                href={target.publishedUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                              >
+                                <span>{isId ? 'Buka Postingan' : 'Open Post'}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                            {target.errorMessage && (
+                              <p className="text-[10.5px] text-rose-700 leading-snug">
+                                {target.errorMessage}
+                              </p>
+                            )}
                           </div>
-                          {target.publishedUrl && (
-                            <a
-                              href={target.publishedUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
-                            >
-                              <span>{isId ? 'Buka Postingan' : 'Open Post'}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          )}
-                          {target.errorMessage && (
-                            <p className="text-[10.5px] text-rose-700 leading-snug">
-                              {target.errorMessage}
-                            </p>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </article>
                 );
@@ -1260,12 +1554,24 @@ export function SchedulerViews({
           </section>
 
           {selectedCalPost && (
-            <section className="studio-card p-5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
+            <section className="studio-card p-5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-bold text-slate-900">{selectedCalPost.title}</h4>
-                <span className="text-xs font-mono-num text-slate-500">
-                  {formatWibDateTime(selectedCalPost.scheduledAt, lang)}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono-num text-slate-500">
+                    {formatWibDateTime(selectedCalPost.scheduledAt, lang)}
+                  </span>
+                  {selectedCalPost.targets.some((t) => t.status !== 'published') && (
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(selectedCalPost)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>{isId ? 'Ubah' : 'Edit'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
                 {selectedCalPost.targets.map((t) => (
@@ -1279,6 +1585,147 @@ export function SchedulerViews({
               </div>
             </section>
           )}
+        </div>
+      )}
+
+      {/* EDIT SCHEDULED POST MODAL */}
+      {editingPost && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold font-display text-slate-900">
+                {isId ? 'Ubah Jadwal Konten' : 'Edit Scheduled Post'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingPost(null)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded-lg"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-xs">
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-600">{isId ? 'Judul' : 'Title'}</span>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                  required
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-600">Caption</span>
+                <textarea
+                  rows={3}
+                  value={editCaption}
+                  onChange={(e) => setEditCaption(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-600">Hashtags</span>
+                <input
+                  type="text"
+                  value={editHashtags}
+                  onChange={(e) => setEditHashtags(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="font-medium text-slate-600">{isId ? 'Tanggal' : 'Date'}</span>
+                  <input
+                    type="date"
+                    value={editDate}
+                    onChange={(e) => setEditDate(e.target.value)}
+                    className="w-full px-3 py-2 font-mono-num bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                    required
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-medium text-slate-600">{isId ? 'Jam (WIB)' : 'Time (WIB)'}</span>
+                  <input
+                    type="time"
+                    value={editTime}
+                    onChange={(e) => setEditTime(e.target.value)}
+                    className="w-full px-3 py-2 font-mono-num bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                    required
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="font-medium text-slate-600 block">
+                  {isId ? 'Platform Tujuan' : 'Target Platforms'}
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {ALL_TARGET_PLATFORMS.map((plat) => {
+                    const locked = editingPost.targets.some(
+                      (t) =>
+                        t.platform === plat &&
+                        (t.status === 'published' || t.status === 'publishing')
+                    );
+                    const checked = editPlatforms.includes(plat);
+                    return (
+                      <button
+                        key={plat}
+                        type="button"
+                        disabled={locked}
+                        onClick={() =>
+                          setEditPlatforms((prev) =>
+                            prev.includes(plat) ? prev.filter((x) => x !== plat) : [...prev, plat]
+                          )
+                        }
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                          locked
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 opacity-75 cursor-not-allowed'
+                            : checked
+                              ? 'bg-[#090E1A] border-[#090E1A] text-white'
+                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {platformLabel(plat)}
+                        {locked ? (isId ? ' (Terbit)' : ' (Published)') : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingPost(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-white"
+              >
+                {isId ? 'Batal' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit || editPlatforms.length === 0}
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5"
+              >
+                {savingEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isId ? 'Simpan Perubahan' : 'Save Changes'}</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
